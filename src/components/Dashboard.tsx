@@ -18,7 +18,7 @@ const CODIGO_PESTANA = {
   locations: () => import('./Locations'),
   jornadas: () => import('./Jornadas'),
   scanner: () => import('./AttendanceScanner'),
-  asistencia_manual: () => import('./AsistenciaManual'),
+  talento_humano: () => import('./TalentoHumano'),
   marketing: () => import('./MarketingBoard'),
   perfil: () => import('./MiPerfil'),
 } as const;
@@ -26,7 +26,7 @@ const VolunteerList = lazy(CODIGO_PESTANA.volunteers);
 const Locations = lazy(CODIGO_PESTANA.locations);
 const Jornadas = lazy(CODIGO_PESTANA.jornadas);
 const AttendanceScanner = lazy(CODIGO_PESTANA.scanner);
-const AsistenciaManual = lazy(CODIGO_PESTANA.asistencia_manual);
+const TalentoHumano = lazy(CODIGO_PESTANA.talento_humano);
 const MarketingBoard = lazy(CODIGO_PESTANA.marketing);
 const CompleteProfileModal = lazy(() => import('./CompleteProfileModal'));
 const MiPerfil = lazy(CODIGO_PESTANA.perfil);
@@ -34,7 +34,7 @@ const MiPerfil = lazy(CODIGO_PESTANA.perfil);
 const cargandoPestana = (
   <div className="flex justify-center p-10"><p className="text-pq-teal-dark font-medium animate-pulse">Cargando...</p></div>
 );
-import { Users, QrCode, LogOut, ChevronLeft, Menu, X, House, ClipboardCheck, CalendarDays, CalendarCheck, MapPin, Camera, ClipboardPen, Megaphone, UserCircle } from 'lucide-react';
+import { Users, QrCode, LogOut, ChevronLeft, Menu, X, House, ClipboardCheck, CalendarDays, CalendarCheck, MapPin, Camera, Megaphone, UserCircle, UsersRound } from 'lucide-react';
 
 // Campos "avanzados" que Register.tsx ya no pide en la fase 1 (fricción cero).
 // Solo se le exigen al equipo interno (COORDINADOR/ADMIN): si a uno de ellos le
@@ -63,7 +63,7 @@ const DIRECCIONES: Record<string, string> = {
   available_jornadas: 'proximas-jornadas',
   mis_asistencias: 'mis-asistencias',
   scanner: 'control-asistencia',
-  asistencia_manual: 'asistencia-manual',
+  talento_humano: 'talento-humano',
   qr: 'mi-qr',
   perfil: 'perfil',
 };
@@ -73,9 +73,9 @@ const rutaDe = (tab: string, jornadaId?: string) =>
 
 // Pestañas que no son de todos, con el permiso que piden (las mismas condiciones
 // que muestran su botón en el menú). Abrir una por dirección sin permiso lleva a Inicio.
-const PERMISO_TAB: Record<string, 'gestionaJornadas' | 'veVoluntarios' | 'veMarketing' | 'esInterno' | 'gestionaAsistencias'> = {
+const PERMISO_TAB: Record<string, 'gestionaJornadas' | 'veVoluntarios' | 'veMarketing' | 'esInterno' | 'veTalentoHumano'> = {
   locations: 'gestionaJornadas', jornadas: 'gestionaJornadas', volunteers: 'veVoluntarios',
-  marketing: 'veMarketing', scanner: 'esInterno', asistencia_manual: 'gestionaAsistencias',
+  marketing: 'veMarketing', scanner: 'esInterno', talento_humano: 'veTalentoHumano',
 };
 
 export default function Dashboard() {
@@ -235,7 +235,7 @@ export default function Dashboard() {
   const verDetalle = (id: string) => navigate(rutaDe(activeTab, id));
 
   // `compacto`: menú de escritorio contraído (solo iconos).
-  const SidebarItem = ({ id, label, icon: Icon, compacto }: any) => {
+  const SidebarItem = ({ id, label, icon: Icon, compacto, nuevo }: any) => {
     const isActive = activeTab === id;
     return (
       <button
@@ -250,6 +250,9 @@ export default function Dashboard() {
       >
         <Icon size={22} className={`min-w-[22px] ${isActive ? 'text-white' : 'text-pq-teal-dark/70'}`} />
         {!compacto && <span className="ml-3 truncate text-left">{label}</span>}
+        {!compacto && nuevo && (
+          <span className="ml-auto shrink-0 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-pq-marku-50 text-pq-marku-ink">Nuevo</span>
+        )}
       </button>
     );
   };
@@ -312,7 +315,7 @@ export default function Dashboard() {
         <SidebarItem id="available_jornadas" label="Próximas Jornadas" icon={CalendarCheck} compacto={compacto} />
         <SidebarItem id="mis_asistencias" label="Mis asistencias" icon={ClipboardCheck} compacto={compacto} />
         {p.esInterno && <SidebarItem id="scanner" label="Control de Asistencia" icon={Camera} compacto={compacto} />}
-        {p.gestionaAsistencias && <SidebarItem id="asistencia_manual" label="Asistencia manual" icon={ClipboardPen} compacto={compacto} />}
+        {p.veTalentoHumano && <SidebarItem id="talento_humano" label="Talento Humano" icon={UsersRound} nuevo compacto={compacto} />}
         <SidebarItem id="qr" label="Mi Código QR" icon={QrCode} compacto={compacto} />
       </nav>
 
@@ -464,12 +467,6 @@ export default function Dashboard() {
             </div>
           )}
 
-          {!detalle && activeTab === 'asistencia_manual' && (
-            <div className="max-w-[1000px] mx-auto">
-              <AsistenciaManual />
-            </div>
-          )}
-
           {!detalle && activeTab === 'available_jornadas' && (
             <div className="max-w-[1000px] mx-auto">
               <AvailableJornadas onVerDetalle={verDetalle} />
@@ -485,6 +482,12 @@ export default function Dashboard() {
           {!detalle && activeTab === 'perfil' && userId && (
             <div className="max-w-4xl mx-auto">
               <MiPerfil userId={userId} onSaved={(first, last) => setNombre(nombreCorto(first, last))} />
+            </div>
+          )}
+
+          {!detalle && activeTab === 'talento_humano' && (
+            <div className="max-w-6xl mx-auto">
+              <TalentoHumano puedeEditar={p.editaAsistenciaTH} veDatosPersonales={p.veDatosPersonales} />
             </div>
           )}
 
