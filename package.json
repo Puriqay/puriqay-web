@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "deploy": "node scripts/deploy.mjs",
     "preview": "vite preview",
-    "capturas": "node scripts/capturas/capturar.mjs"
+    "capturas": "node scripts/capturas/capturar.mjs",
+    "publicar": "node scripts/publicar.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",
