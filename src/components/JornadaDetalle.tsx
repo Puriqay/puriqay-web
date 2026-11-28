@@ -5,6 +5,7 @@ import { todayInLima } from '../lib/dates';
 import { fechaLarga, horario, fetchLugaresPublicos, type LugarPublico } from '../lib/jornadas';
 import { ChipLinea, ImagenJornada, Modal, BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import LoadError from './LoadError';
+import InscritosJornada from './InscritosJornada';
 import { ArrowLeft, UserRound, CalendarDays, MapPin, Flag, Hand, CircleX, CircleCheck, ExternalLink } from 'lucide-react';
 
 const MIN_JUSTIFICATION_CHARS = 10;
@@ -13,11 +14,15 @@ type Props = {
   jornadaId: string;
   // El equipo interno, además de inscribirse, puede decir "No asistiré" con un motivo.
   esInterno: boolean;
+  // Gerencia General, TI y Gestión Humana ven además la lista de inscritos; quienes
+  // ven datos personales reciben también correo y celular en su Excel.
+  veInscritos: boolean;
+  veContactos: boolean;
   volverA: string;
   onVolver: () => void;
 };
 
-export default function JornadaDetalle({ jornadaId, esInterno, volverA, onVolver }: Props) {
+export default function JornadaDetalle({ jornadaId, esInterno, veInscritos, veContactos, volverA, onVolver }: Props) {
   const [jornada, setJornada] = useState<any | null>(null);
   const [lugar, setLugar] = useState<LugarPublico | null>(null);
   const [coordinador, setCoordinador] = useState<string | null>(null);
@@ -55,7 +60,7 @@ export default function JornadaDetalle({ jornadaId, esInterno, volverA, onVolver
     const [{ data: jor, error: jorError }, lug, coord, ins] = await Promise.all([
       supabase
         .from('jornadas')
-        .select('id, name, date, start_time, end_time, type, description, location_id')
+        .select('id, name, date, start_time, end_time, type, description, location_id, coordinator_id')
         .eq('id', jornadaId)
         .maybeSingle(),
       fetchLugaresPublicos(),
@@ -212,6 +217,11 @@ export default function JornadaDetalle({ jornadaId, esInterno, volverA, onVolver
           )}
         </div>
       </div>
+
+      {/* La key la vuelve a cargar cuando quien mira cambia su propia respuesta. */}
+      {veInscritos && (
+        <InscritosJornada key={`${jornada.id}-${estado ?? 'sin'}`} jornada={jornada} coordinador={coordinador} pasada={pasada} veContactos={veContactos} />
+      )}
 
       {/* MODAL DE JUSTIFICACIÓN (solo equipo interno) */}
       {showModal && (

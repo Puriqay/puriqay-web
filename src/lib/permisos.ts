@@ -39,6 +39,8 @@ export function permisos({ role, area, is_active }: Perfil) {
     veHistorialCambios: cargo(ADMIN, [AREAS.GERENCIA, AREAS.TI, AREAS.GESTION_HUMANA]),
     veVoluntarios: veDatosPersonales || editaRolArea,
     gestionaJornadas,
+    // Ver quién respondió a cada jornada y con qué motivo falta (en la base: ve_motivos()).
+    veInscritos: cargo(INTERNO, [AREAS.GERENCIA, AREAS.TI, AREAS.GESTION_HUMANA]),
     // Archivar, restaurar y borrar lugares (en la base: borra_lugares()). Editar
     // sus demás datos sigue siendo gestionaJornadas.
     archivaLugares: esSuperadmin || cargo(ADMIN, [AREAS.PROYECTOS]),
