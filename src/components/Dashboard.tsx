@@ -381,6 +381,8 @@ export default function Dashboard() {
               <JornadaDetalle
                 jornadaId={detalle}
                 esInterno={p.esInterno}
+                veInscritos={p.veInscritos}
+                veContactos={p.veDatosPersonales}
                 volverA={NOMBRES_TAB[activeTab] ?? 'Próximas Jornadas'}
                 onVolver={() => retroceder(rutaDe(activeTab))}
               />
