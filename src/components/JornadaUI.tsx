@@ -14,10 +14,13 @@ export function EncabezadoPagina({ titulo, descripcion }: { titulo: string; desc
 }
 
 // Chip de línea de acción: un color por línea (los de getActionLineColor).
-export function ChipLinea({ linea }: { linea?: string | null }) {
+// `alineacion` decide cómo se ubica el chip en una fila flex: por defecto `self-start`
+// (no se estira en columnas); en una fila centrada, como la de las tarjetas de
+// Jornadas, va `self-center` para quedar a la altura del chip de estado.
+export function ChipLinea({ linea, alineacion = 'self-start' }: { linea?: string | null; alineacion?: 'self-start' | 'self-center' }) {
   if (!linea) return null;
   return (
-    <span className={`self-start px-2.5 py-0.5 rounded-lg border text-xs font-semibold ${getActionLineColor(linea)}`}>
+    <span className={`${alineacion} px-2.5 py-0.5 rounded-lg border text-xs font-semibold ${getActionLineColor(linea)}`}>
       {linea}
     </span>
   );

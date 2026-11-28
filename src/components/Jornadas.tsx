@@ -407,7 +407,7 @@ export default function Jornadas({ onVerDetalle }: { onVerDetalle: (jornadaId: s
                 <div className="flex flex-col gap-2.5 px-1.5 pt-3.5 pb-1">
                   <div className="relative flex items-center gap-2">
                     <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-[0.04em] ${ESTILO_ESTADO[estado]}`}>{estado}</span>
-                    <ChipLinea linea={jor.locations?.action_line} />
+                    <ChipLinea linea={jor.locations?.action_line} alineacion="self-center" />
                     <button
                       type="button"
                       onClick={() => setMenuAbierto(abierto ? null : jor.id)}
