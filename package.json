@@ -16,15 +16,18 @@
     "@supabase/supabase-js": "^2.112.3",
     "@tailwindcss/vite": "^4.3.3",
     "@yudiel/react-qr-scanner": "^2.6.0",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.31.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-hot-toast": "^2.6.0",
+    "react-leaflet": "^5.0.0",
     "react-qr-code": "^2.2.0",
     "react-router-dom": "^7.18.2",
     "write-excel-file": "^4.1.1"
   },
   "devDependencies": {
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
