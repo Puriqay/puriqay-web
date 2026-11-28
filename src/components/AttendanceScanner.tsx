@@ -68,13 +68,16 @@ export default function AttendanceScanner() {
     setStatsError(null);
     // Solo el número: las inscripciones de otras personas (con sus motivos) no son
     // visibles para todo el equipo interno.
-    const { data: totalInscritos, error: insError } = await supabase.rpc('contar_esperados', { p_jornada: jornadaId });
-
-    const { data, error } = await supabase
-      .from('asistencias')
-      .select('*')
-      .eq('jornada_id', jornadaId)
-      .order('created_at', { ascending: false });
+    // El conteo y la lista no dependen entre sí: salen juntos (esto se repite después
+    // de cada escaneo, así que cada viaje ahorrado se nota en la fila de llegada).
+    const [{ data: totalInscritos, error: insError }, { data, error }] = await Promise.all([
+      supabase.rpc('contar_esperados', { p_jornada: jornadaId }),
+      supabase
+        .from('asistencias')
+        .select('*')
+        .eq('jornada_id', jornadaId)
+        .order('created_at', { ascending: false }),
+    ]);
 
     const { nombres, error: nombresError } = await fetchNombres((data || []).map(a => a.volunteer_id));
     if (!error && data) {

@@ -112,18 +112,22 @@ export default function MarketingBoard() {
 
   // Identidad del usuario + equipo de marketing: se carga una sola vez.
   const loadIdentity = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
+    // getSession lee la sesión guardada sin ir al servidor (la base valida el token en
+    // cada consulta); perfil y equipo no dependen entre sí, así que salen juntos.
+    const { data: { session } } = await supabase.auth.getSession();
+    const user = session?.user;
     if (user) {
       setUserId(user.id);
-      const { data: profile } = await supabase.from('profiles').select('role, area, is_active').eq('id', user.id).single();
+      const [{ data: profile }, { data: teamData }] = await Promise.all([
+        supabase.from('profiles').select('role, area, is_active').eq('id', user.id).single(),
+        supabase
+          .from('perfiles_basicos')
+          .select('id, first_name, last_name, area')
+          .in('role', ['ADMIN', 'COORDINADOR'])
+          .eq('area', AREAS.COMUNICACION)
+          .eq('is_active', true),
+      ]);
       if (profile) setIsSupervisor(permisos(profile).supervisaMarketing);
-
-      const { data: teamData } = await supabase
-        .from('perfiles_basicos')
-        .select('id, first_name, last_name, area')
-        .in('role', ['ADMIN', 'COORDINADOR'])
-        .eq('area', AREAS.COMUNICACION)
-        .eq('is_active', true);
       if (teamData) setTeam(teamData);
     }
     setIdentityLoaded(true);

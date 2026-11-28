@@ -66,8 +66,11 @@ export default function InscritosJornada({ jornada, coordinador, pasada, veConta
       supabase.from('inscripciones')
         .select('volunteer_id, status, justification_type, justification_text, has_changed')
         .eq('jornada_id', jornada.id),
-      supabase.from('jornadas').select('id, name, start_time, end_time')
-        .eq('date', jornada.date).neq('id', jornada.id),
+      // Las otras jornadas del día traen consigo quiénes asistirán a cada una, para
+      // detectar cruces sin una segunda consulta después de esta.
+      supabase.from('jornadas').select('id, name, start_time, end_time, inscripciones(volunteer_id)')
+        .eq('date', jornada.date).neq('id', jornada.id)
+        .eq('inscripciones.status', 'ASISTIRÁ'),
       supabase.from('perfiles_basicos').select('id, first_name, last_name, role, area, is_active'),
     ]);
     const primerError = ins.error || mismoDia.error || perfiles.error;
@@ -78,21 +81,14 @@ export default function InscritosJornada({ jornada, coordinador, pasada, veConta
     }
 
     const filas = (ins.data || []) as Respuesta[];
-    const asistentes = filas.filter(r => r.status === 'ASISTIRÁ').map(r => r.volunteer_id);
+    const asistentes = new Set(filas.filter(r => r.status === 'ASISTIRÁ').map(r => r.volunteer_id));
     const cruzadas = (mismoDia.data || []).filter(o => seCruzan(o, jornada));
-
-    const otras = asistentes.length && cruzadas.length
-      ? await supabase.from('inscripciones').select('volunteer_id, jornada_id')
-          .in('jornada_id', cruzadas.map(o => o.id)).in('volunteer_id', asistentes).eq('status', 'ASISTIRÁ')
-      : { data: [] as { volunteer_id: string; jornada_id: string }[], error: null };
 
     setRespuestas(filas);
     setPersonas(Object.fromEntries((perfiles.data as Persona[]).map(p => [p.id, p])));
-    setCruces((otras.data || []).flatMap(c => {
-      const o = cruzadas.find(x => x.id === c.jornada_id);
-      return o ? [{ volunteer_id: c.volunteer_id, jornada: o.name, start_time: o.start_time, end_time: o.end_time }] : [];
-    }));
-    if (otras.error) setLoadError(otras.error.message);
+    setCruces(cruzadas.flatMap(o => (o.inscripciones || [])
+      .filter(i => asistentes.has(i.volunteer_id))
+      .map(i => ({ volunteer_id: i.volunteer_id, jornada: o.name, start_time: o.start_time, end_time: o.end_time }))));
     setLoading(false);
   };
 

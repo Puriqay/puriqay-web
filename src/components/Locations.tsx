@@ -65,19 +65,21 @@ export default function Locations({ archivaLugares = false }: { archivaLugares?:
   }, []);
 
   const fetchLocations = async () => {
+    // `jornadas(count)` trae cuántas jornadas tiene cada lugar en la misma respuesta,
+    // en vez de una segunda consulta que descargaba todas las jornadas para contarlas.
     const { data, error } = await supabase
       .from('locations')
-      .select('*')
+      .select('*, jornadas(count)')
       .order('created_at', { ascending: false });
 
     if (!error && data) {
-      setLocations(data);
+      const conteo: Record<string, number> = {};
+      setLocations(data.map(({ jornadas, ...loc }) => {
+        conteo[loc.id] = jornadas?.[0]?.count ?? 0;
+        return loc;
+      }));
+      setJornadasPorLugar(conteo);
     }
-
-    const { data: jorData } = await supabase.from('jornadas').select('location_id');
-    const conteo: Record<string, number> = {};
-    (jorData || []).forEach(j => { if (j.location_id) conteo[j.location_id] = (conteo[j.location_id] || 0) + 1; });
-    setJornadasPorLugar(conteo);
 
     setFetching(false);
   };
