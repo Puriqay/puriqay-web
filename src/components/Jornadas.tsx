@@ -85,37 +85,47 @@ export default function Jornadas({ onVerDetalle }: { onVerDetalle: (jornadaId: s
   const fetchData = async () => {
     setLoadError(null);
 
-    const { data: locData, error: locError } = await supabase
-      .from('locations')
-      .select('id, name, district, action_line')
-      .eq('status', 'ACTIVO');
+    // Cada consulta a Supabase es un viaje de ida y vuelta largo, así que las tres que
+    // no dependen entre sí salen juntas; solo los nombres esperan a las jornadas.
+    const [
+      { data: locData, error: locError },
+      // Nombres del equipo interno: salen de `perfiles_basicos`, no de `profiles` (que
+      // solo muestra a cada quien su propio perfil, salvo a Gestión Humana).
+      { data: coordData, error: coordError },
+      // `asistencias(count)` trae cuántas asistencias tiene cada jornada en la misma
+      // respuesta, en vez de descargar todas las filas de `asistencias` para contarlas.
+      { data: jorData, error: jorError },
+    ] = await Promise.all([
+      supabase
+        .from('locations')
+        .select('id, name, district, action_line')
+        .eq('status', 'ACTIVO'),
+      supabase
+        .from('perfiles_basicos')
+        .select('id, first_name, last_name')
+        .in('role', ['ADMIN', 'COORDINADOR'])
+        .eq('is_active', true),
+      supabase
+        .from('jornadas')
+        .select('*, locations(name, district, action_line, status), asistencias(count)')
+        .order('date', { ascending: false }),
+    ]);
     if (locData) setLocations(locData);
-
-    // Nombres del equipo interno: salen de `perfiles_basicos`, no de `profiles` (que
-    // solo muestra a cada quien su propio perfil, salvo a Gestión Humana).
-    const { data: coordData, error: coordError } = await supabase
-      .from('perfiles_basicos')
-      .select('id, first_name, last_name')
-      .in('role', ['ADMIN', 'COORDINADOR'])
-      .eq('is_active', true);
     if (coordData) setCoordinators(coordData);
 
-    const { data: jorData, error: jorError } = await supabase
-      .from('jornadas')
-      .select('*, locations(name, district, action_line, status)')
-      .order('date', { ascending: false });
-
     const { nombres, error: nombresError } = await fetchNombres((jorData || []).map(j => j.coordinator_id));
-    if (jorData) setJornadas(jorData.map(j => ({ ...j, coordinador: nombres[j.coordinator_id] || null })));
-
-    const { data: asisData, error: asisError } = await supabase.from('asistencias').select('jornada_id');
-    const conteo: Record<string, number> = {};
-    (asisData || []).forEach(a => { conteo[a.jornada_id] = (conteo[a.jornada_id] || 0) + 1; });
-    setAsistenciasPorJornada(conteo);
+    if (jorData) {
+      const conteo: Record<string, number> = {};
+      setJornadas(jorData.map(({ asistencias, ...j }) => {
+        conteo[j.id] = asistencias?.[0]?.count ?? 0;
+        return { ...j, coordinador: nombres[j.coordinator_id] || null };
+      }));
+      setAsistenciasPorJornada(conteo);
+    }
 
     // Si alguna consulta falló, se avisa: los desplegables vacíos y la lista vacía
     // parecerían "no hay datos" cuando en realidad fue un error de red o de permisos.
-    const failure = locError || coordError || jorError || nombresError || asisError;
+    const failure = locError || coordError || jorError || nombresError;
     if (failure) setLoadError(failure.message);
     setFetching(false);
   };

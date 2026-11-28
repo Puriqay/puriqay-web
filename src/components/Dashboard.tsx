@@ -11,13 +11,23 @@ import { permisos } from '../lib/permisos';
 
 // Las pestañas que no son de todos se descargan solo al abrirlas, para que el
 // voluntario no cargue el escáner, el tablero de marketing, etc.
-const VolunteerList = lazy(() => import('./VolunteerList'));
-const Locations = lazy(() => import('./Locations'));
-const Jornadas = lazy(() => import('./Jornadas'));
-const AttendanceScanner = lazy(() => import('./AttendanceScanner'));
-const MarketingBoard = lazy(() => import('./MarketingBoard'));
+// CODIGO_PESTANA guarda cómo se descarga cada una para poder pedirla antes (ver
+// la precarga en Dashboard): el navegador reutiliza la misma descarga en `lazy`.
+const CODIGO_PESTANA = {
+  volunteers: () => import('./VolunteerList'),
+  locations: () => import('./Locations'),
+  jornadas: () => import('./Jornadas'),
+  scanner: () => import('./AttendanceScanner'),
+  marketing: () => import('./MarketingBoard'),
+  perfil: () => import('./MiPerfil'),
+} as const;
+const VolunteerList = lazy(CODIGO_PESTANA.volunteers);
+const Locations = lazy(CODIGO_PESTANA.locations);
+const Jornadas = lazy(CODIGO_PESTANA.jornadas);
+const AttendanceScanner = lazy(CODIGO_PESTANA.scanner);
+const MarketingBoard = lazy(CODIGO_PESTANA.marketing);
 const CompleteProfileModal = lazy(() => import('./CompleteProfileModal'));
-const MiPerfil = lazy(() => import('./MiPerfil'));
+const MiPerfil = lazy(CODIGO_PESTANA.perfil);
 
 const cargandoPestana = (
   <div className="flex justify-center p-10"><p className="text-pq-teal-dark font-medium animate-pulse">Cargando...</p></div>
@@ -89,6 +99,10 @@ export default function Dashboard() {
   const detalle = subruta === 'jornada' && jornadaId ? jornadaId : null;
 
   useEffect(() => {
+    // Al recargar en una pestaña que se descarga aparte (p. ej. /dashboard/jornadas),
+    // su código se pide ya, mientras se lee el perfil, y no recién después. Si al
+    // final el rol no la permite, solo se descargó un archivo que no se usa.
+    CODIGO_PESTANA[activeTab as keyof typeof CODIGO_PESTANA]?.();
     checkUserRole();
   }, []);
 
