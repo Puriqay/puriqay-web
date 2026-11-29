@@ -156,6 +156,16 @@ export default function LocationPicker({ initial = null, onLocationChange, etiqu
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Ampliado, el resto de la app (todo #root; el mapa ampliado vive fuera, en un portal
+  // en <body>) queda `inert`: Tab y los lectores de pantalla no llegan a los controles
+  // tapados, como "Guardar y Continuar" del modal o el menú lateral.
+  useEffect(() => {
+    const raiz = document.getElementById('root');
+    if (!ampliado || !raiz) return;
+    raiz.inert = true;
+    return () => { raiz.inert = false; };
+  }, [ampliado]);
+
   // Al ampliar, el foco pasa al buscador (en táctil, al diálogo: enfocar el input
   // abriría el teclado encima del mapa); al reducir, vuelve al botón "Ampliar mapa".
   useEffect(() => {
