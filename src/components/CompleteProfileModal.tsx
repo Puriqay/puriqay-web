@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
 import { PATTERNS, TITLES, limpiarNombre } from '../lib/validations';
-import LocationPicker from './LocationPicker';
+
+// Leaflet pesa: el modal solo descarga el mapa cuando de verdad falta la ubicación.
+const LocationPicker = lazy(() => import('./LocationPicker'));
 
 type CompleteProfileModalProps = {
   userId: string;
@@ -17,6 +19,7 @@ type CompleteProfileModalProps = {
 // los campos que le faltan. No tiene botón de cerrar a propósito.
 export default function CompleteProfileModal({ userId, missingFields, onCompleted }: CompleteProfileModalProps) {
   const [loading, setLoading] = useState(false);
+  const etiquetaUbicacion = useId();
   const falta = (campo: string) => missingFields.includes(campo);
 
   // Punto de referencia elegido en el mapa (ya redondeado por LocationPicker).
@@ -157,11 +160,17 @@ export default function CompleteProfileModal({ userId, missingFields, onComplete
 
             {falta('location') && (
               <div className="md:col-span-2">
-                <label className={labelClass}>Ubicación referente <span className="text-pq-error">*</span></label>
+                <p id={etiquetaUbicacion} className={labelClass}>Ubicación referente <span className="text-pq-error">*</span></p>
                 <p className="text-sm text-pq-ink/70 font-medium mb-3">
                   Marca un punto de referencia cercano a tu domicilio. No es necesario que sea tu dirección exacta.
                 </p>
-                <LocationPicker onLocationChange={(latitude, longitude) => { setLat(latitude); setLng(longitude); }} />
+                <Suspense fallback={
+                  <div className="h-[320px] flex items-center justify-center rounded-xl border-[1.5px] border-pq-border bg-pq-cream text-sm font-medium text-pq-ink-muted">
+                    Cargando mapa...
+                  </div>
+                }>
+                  <LocationPicker etiquetaId={etiquetaUbicacion} onLocationChange={(latitude, longitude) => { setLat(latitude); setLng(longitude); }} />
+                </Suspense>
               </div>
             )}
 

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
 import LoadError from './LoadError';
 import { PATTERNS, TITLES, birthDateLimits, limpiarNombre } from '../lib/validations';
+// Import estático a propósito: Mi Perfil ya se descarga aparte (lazy en Dashboard) y
+// siempre muestra el mapa, así su chunk y el de Leaflet se piden juntos y no uno tras otro.
 import LocationPicker from './LocationPicker';
 
 type MiPerfilProps = {
@@ -40,6 +42,7 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
   // Punto nuevo elegido en el mapa y todavía sin guardar.
   const [nuevoPunto, setNuevoPunto] = useState<[number, number] | null>(null);
   const [savingPunto, setSavingPunto] = useState(false);
+  const etiquetaUbicacion = useId();
 
   const fetchPerfil = async () => {
     setLoadError(null);
@@ -68,13 +71,19 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
 
   // Guarda solo las columnas editables; un campo vacío se guarda como vacío (null).
   const guardar = async (payload: Record<string, string | number | null>, mensaje: string) => {
-    const { data, error } = await supabase.from('profiles').update(payload).eq('id', userId).select('id');
-    if (error) {
-      toast.error('No se pudo guardar: ' + error.message);
-      return false;
-    }
-    if (!data || data.length === 0) {
-      toast.error('No se pudo guardar: la base de datos no actualizó tu perfil.');
+    try {
+      const { data, error } = await supabase.from('profiles').update(payload).eq('id', userId).select('id');
+      if (error) {
+        toast.error('No se pudo guardar: ' + error.message);
+        return false;
+      }
+      if (!data || data.length === 0) {
+        toast.error('No se pudo guardar: la base de datos no actualizó tu perfil.');
+        return false;
+      }
+    } catch {
+      // Sin red, supabase-js lanza en vez de devolver `error`: que el botón no quede en "Guardando...".
+      toast.error('No se pudo guardar. Revisa tu conexión e intenta de nuevo.');
       return false;
     }
     toast.success(mensaje);
@@ -86,7 +95,11 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
     setSaving(true);
     const payload = Object.fromEntries(EDITABLES.map(c => [c, form[c].trim() || null]));
     for (const c of ['first_name', 'last_name', 'career'] as const) payload[c] = limpiarNombre(form[c]) || null;
-    if (await guardar(payload, 'Tus datos se guardaron.')) {
+    // Un punto nuevo sin guardar viaja con el formulario: "Guardar cambios" guarda todo lo que se ve.
+    const punto = nuevoPunto;
+    const conPunto: Record<string, string | number | null> = punto ? { ...payload, latitude: punto[0], longitude: punto[1] } : payload;
+    if (await guardar(conPunto, punto ? 'Tus datos y tu ubicación se guardaron.' : 'Tus datos se guardaron.')) {
+      if (punto) setNuevoPunto(null);
       onSaved(limpiarNombre(form.first_name), limpiarNombre(form.last_name));
       fetchPerfil();
     }
@@ -201,7 +214,7 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
           </div>
 
           <div>
-            <label className={labelClass}>Ubicación referente</label>
+            <p id={etiquetaUbicacion} className={labelClass}>Ubicación referente</p>
             <p className="text-sm text-pq-ink/70 font-medium mb-3">
               {datos.latitude !== null && datos.longitude !== null
                 ? 'Este es tu punto de referencia. Para cambiarlo, toca otro lugar del mapa y guarda.'
@@ -209,11 +222,15 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
             </p>
             <LocationPicker
               initial={datos.latitude !== null && datos.longitude !== null ? [datos.latitude, datos.longitude] : null}
+              etiquetaId={etiquetaUbicacion}
               onLocationChange={(lat, lng) => setNuevoPunto([lat, lng])}
             />
             {nuevoPunto && (
-              <div className="mt-3 flex justify-end">
-                <button type="button" onClick={guardarUbicacion} disabled={savingPunto} className="w-full sm:w-auto bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-6 rounded-xl transition-all disabled:opacity-60">
+              <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-3">
+                <p role="status" className="text-sm font-medium text-pq-marku-ink bg-pq-marku-50 rounded-xl px-4 py-3">
+                  Tu nuevo punto aún no está guardado.
+                </p>
+                <button type="button" onClick={guardarUbicacion} disabled={savingPunto || saving} className="w-full sm:w-auto min-h-12 bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-6 rounded-xl shadow-lg shadow-pq-teal/30 transition-all disabled:opacity-60">
                   {savingPunto ? 'Guardando...' : 'Guardar ubicación'}
                 </button>
               </div>
@@ -221,7 +238,7 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
           </div>
 
           <div className="pt-4 border-t-2 border-dashed border-pq-cream-dark flex justify-end">
-            <button type="submit" disabled={saving} className="w-full md:w-auto bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-8 rounded-xl shadow-lg shadow-pq-teal/30 transition-all disabled:opacity-60">
+            <button type="submit" disabled={saving || savingPunto} className="w-full md:w-auto bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-8 rounded-xl shadow-lg shadow-pq-teal/30 transition-all disabled:opacity-60">
               {saving ? 'Guardando...' : 'Guardar cambios'}
             </button>
           </div>

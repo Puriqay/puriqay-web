@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-// El CSS de Leaflet se importa aquí y no en main.tsx: este componente se carga
-// bajo demanda, así que solo lo descarga quien ve un mapa.
+// El CSS de Leaflet se importa aquí y no en main.tsx para que viaje en el mismo chunk
+// que el mapa: así no se descarga ni se procesa al abrir la app ni el modal de perfil
+// si no muestran un mapa. (El service worker igual precachea todos los chunks de la
+// build en segundo plano; lo que se evita es pagarlo en la carga inicial.)
 import 'leaflet/dist/leaflet.css';
 import { Maximize2, Minimize2, Search } from 'lucide-react';
 import { inputClass } from './JornadaUI';
@@ -14,12 +17,19 @@ type LocationPickerProps = {
   // Punto ya guardado (Mi Perfil). Sin él, el mapa arranca en Lima sin marcador.
   initial?: Coordenadas | null;
   onLocationChange: (lat: number, lng: number) => void;
+  // id del texto que hace de etiqueta del mapa (no es un <label>: no hay un input al que apuntar).
+  etiquetaId?: string;
 };
 
 const LIMA: Coordenadas = [-12.0464, -77.0428];
 
 // Se guarda un punto de referencia, no el domicilio: 3 decimales son unos 100 m.
 const redondear = (n: number) => Math.round(n * 1000) / 1000;
+
+// Leaflet pone sus enlaces sin `target`: en la app instalada sacarían a la persona de Puriqay.
+const enlaceExterno = (href: string, texto: string) =>
+  `<a href="${href}" target="_blank" rel="noopener noreferrer">${texto}</a>`;
+const ATRIBUCION_OSM = `&copy; ${enlaceExterno('https://www.openstreetmap.org/copyright', 'OpenStreetMap')}`;
 
 // El ícono MapPin de lucide (mismo trazo que el resto de la app), relleno en
 // pq-teal-dark con borde blanco para que se vea sobre cualquier zona del mapa.
@@ -39,28 +49,27 @@ function SeleccionarConClic({ onSelect }: { onSelect: (lat: number, lng: number)
   return null;
 }
 
-type Vista = { centro: Coordenadas; zoom: number };
-
-// Mueve el mapa cuando el buscador encuentra un lugar.
-function Volar({ destino }: { destino: Vista | null }) {
+// El prefijo "Leaflet" de la atribución, con un enlace que abre en otra pestaña.
+function Atribucion() {
   const map = useMap();
   useEffect(() => {
-    if (destino) map.flyTo(destino.centro, destino.zoom);
-  }, [destino, map]);
+    map.attributionControl.setPrefix(enlaceExterno('https://leafletjs.com', 'Leaflet'));
+  }, [map]);
   return null;
 }
+
+type Vista = { centro: Coordenadas; zoom: number };
 
 // En el formulario el mapa no debe "robarse" el desplazamiento de la página: la rueda
 // del mouse no hace zoom y, en pantallas táctiles, un dedo desplaza la página (dos
 // dedos hacen zoom; tocar sigue eligiendo el punto). Ampliado, el mapa ocupa toda la
 // pantalla y recupera la rueda y el arrastre con un dedo.
-function Interaccion({ ampliado }: { ampliado: boolean }) {
+function Interaccion({ ampliado, tactil }: { ampliado: boolean; tactil: boolean }) {
   const map = useMap();
   useEffect(() => {
-    const tactil = window.matchMedia('(pointer: coarse)').matches;
     if (ampliado) map.scrollWheelZoom.enable(); else map.scrollWheelZoom.disable();
     if (ampliado || !tactil) map.dragging.enable(); else map.dragging.disable();
-  }, [ampliado, map]);
+  }, [ampliado, tactil, map]);
   return null;
 }
 
@@ -76,16 +85,26 @@ function RecordarVista({ vista }: { vista: React.RefObject<Vista> }) {
   return null;
 }
 
-export default function LocationPicker({ initial = null, onLocationChange }: LocationPickerProps) {
+export default function LocationPicker({ initial = null, onLocationChange, etiquetaId }: LocationPickerProps) {
   const [position, setPosition] = useState<Coordenadas | null>(initial);
-  const [destino, setDestino] = useState<Vista | null>(null);
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
-  const [ampliado, setAmpliado] = useState(false);
+  const [tactil] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+
+  // Ampliado se marca en el `state` del historial, como el menú del celular en
+  // Dashboard: abrirlo agrega una entrada y "Atrás" la quita y lo cierra.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const ampliado = (location.state as { mapa?: boolean } | null)?.mapa === true;
 
   const vista = useRef<Vista>({ centro: initial ?? LIMA, zoom: initial ? 15 : 12 });
+  const mapa = useRef<L.Map | null>(null);
   const lastSearchAt = useRef(0);
+  const buscador = useRef<HTMLInputElement>(null);
+  const dialogo = useRef<HTMLDivElement>(null);
+  const botonAmpliar = useRef<HTMLButtonElement>(null);
+  const estabaAmpliado = useRef(ampliado);
 
   const updatePosition = (lat: number, lng: number) => {
     const punto: Coordenadas = [redondear(lat), redondear(lng)];
@@ -93,22 +112,46 @@ export default function LocationPicker({ initial = null, onLocationChange }: Loc
     onLocationChange(punto[0], punto[1]);
   };
 
+  const ampliar = () => {
+    if (ampliado) return;
+    const state = (location.state as Record<string, unknown> | null) ?? {};
+    navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { state: { ...state, mapa: true } });
+  };
+
+  // Quita la entrada que agregó `ampliar`. Si no hay una anterior de la app (p. ej. la
+  // pestaña se abrió ya con esa entrada), se reemplaza por la misma dirección sin `mapa`.
+  const reducir = () => {
+    if (!ampliado) return;
+    if (location.key === 'default') {
+      const { mapa: _, ...resto } = (location.state as Record<string, unknown> | null) ?? {};
+      navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: resto });
+    } else {
+      navigate(-1);
+    }
+  };
+
   // Ampliado, Escape vuelve al formulario.
   useEffect(() => {
     if (!ampliado) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setAmpliado(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') reducir(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ampliado]);
+  });
+
+  // Al ampliar, el foco pasa al buscador (en táctil, al diálogo: enfocar el input
+  // abriría el teclado encima del mapa); al reducir, vuelve al botón "Ampliar mapa".
+  useEffect(() => {
+    if (ampliado && !estabaAmpliado.current) (tactil ? dialogo.current : buscador.current)?.focus();
+    if (!ampliado && estabaAmpliado.current) botonAmpliar.current?.focus({ preventScroll: true });
+    estabaAmpliado.current = ampliado;
+  }, [ampliado, tactil]);
 
   const searchPlace = async () => {
     if (!search.trim() || searching) return;
 
-    // La política de uso de Nominatim pide como máximo una búsqueda por segundo.
-    if (Date.now() - lastSearchAt.current < 1000) {
-      setSearchError('Espera un momento antes de realizar otra búsqueda.');
-      return;
-    }
+    // La política de uso de Nominatim pide como máximo una búsqueda por segundo. Un
+    // segundo Enter seguido se ignora en silencio: la búsqueda anterior ya salió.
+    if (Date.now() - lastSearchAt.current < 1000) return;
 
     lastSearchAt.current = Date.now();
     setSearching(true);
@@ -132,7 +175,10 @@ export default function LocationPicker({ initial = null, onLocationChange }: Loc
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('Coordenadas inválidas');
 
       updatePosition(lat, lng);
-      setDestino({ centro: [lat, lng], zoom: 16 });
+      // Se vuela una sola vez y la vista queda anotada como destino: si el mapa se
+      // remonta (ampliar/reducir) aparece ahí directamente, sin repetir el vuelo.
+      vista.current = { centro: [lat, lng], zoom: 16 };
+      mapa.current?.flyTo([lat, lng], 16);
     } catch {
       setSearchError('No se pudo realizar la búsqueda. Intenta nuevamente.');
     } finally {
@@ -141,9 +187,18 @@ export default function LocationPicker({ initial = null, onLocationChange }: Loc
   };
 
   const contenido = (
-    <div className={ampliado ? 'fixed inset-0 z-[200] flex flex-col gap-3 bg-white p-4' : 'w-full space-y-3'}>
+    <div
+      ref={dialogo}
+      tabIndex={ampliado ? -1 : undefined}
+      role={ampliado ? 'dialog' : 'group'}
+      aria-modal={ampliado ? true : undefined}
+      aria-label={ampliado ? 'Mapa ampliado' : undefined}
+      aria-labelledby={ampliado ? undefined : etiquetaId}
+      className={ampliado ? 'fixed inset-0 z-[200] flex flex-col gap-3 bg-white p-4 outline-none' : 'w-full space-y-3'}
+    >
       <div className="flex gap-2">
         <input
+          ref={buscador}
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -162,7 +217,8 @@ export default function LocationPicker({ initial = null, onLocationChange }: Loc
           type="button"
           onClick={searchPlace}
           disabled={searching || !search.trim()}
-          aria-label="Buscar"
+          aria-label={searching ? 'Buscando...' : 'Buscar'}
+          aria-busy={searching}
           className="flex items-center gap-2 px-4 sm:px-5 rounded-xl bg-pq-teal hover:bg-pq-teal-dark text-white font-bold transition-colors disabled:opacity-50"
         >
           <Search size={18} />
@@ -172,27 +228,28 @@ export default function LocationPicker({ initial = null, onLocationChange }: Loc
 
       {searchError && <p className="text-sm font-medium text-pq-error">{searchError}</p>}
 
-      <div className={`overflow-hidden rounded-xl border-[1.5px] border-pq-border ${ampliado ? 'flex-1 min-h-0' : ''}`}>
+      {/* `isolate`: los paneles y controles de Leaflet (z-index 400 a 1000) quedan dentro
+          de este contenedor y no se dibujan encima del menú del celular. */}
+      <div className={`selector-mapa isolate overflow-hidden rounded-xl border-[1.5px] border-pq-border ${ampliado ? 'flex-1 min-h-0' : ''}`}>
         <MapContainer
+          ref={mapa}
           center={vista.current.centro}
           zoom={vista.current.zoom}
           scrollWheelZoom={false}
           className="w-full"
           style={{ height: ampliado ? '100%' : '320px' }}
         >
-          <Volar destino={destino} />
-          <Interaccion ampliado={ampliado} />
+          <Atribucion />
+          <Interaccion ampliado={ampliado} tactil={tactil} />
           <RecordarVista vista={vista} />
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+          <TileLayer attribution={ATRIBUCION_OSM} url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
           <SeleccionarConClic onSelect={updatePosition} />
           {position && (
             <Marker
               position={position}
               icon={pinIcon}
-              draggable
+              // Igual que el mapa: en táctil, fuera del ampliado un dedo desplaza la página.
+              draggable={ampliado || !tactil}
               eventHandlers={{
                 dragend(event) {
                   const { lat, lng } = event.target.getLatLng();
@@ -206,14 +263,17 @@ export default function LocationPicker({ initial = null, onLocationChange }: Loc
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <p className="flex-1 text-xs font-medium text-pq-ink-muted">
-          {position
-            ? 'Punto elegido. Toca otro lugar o arrastra el marcador para cambiarlo.'
-            : 'Toca el mapa para marcar tu punto de referencia.'}
+          {!position
+            ? 'Toca el mapa para marcar tu punto de referencia.'
+            : ampliado || !tactil
+              ? 'Punto elegido. Toca otro lugar o arrastra el marcador para cambiarlo.'
+              : 'Punto elegido. Toca otro lugar para cambiarlo.'}
         </p>
         <button
+          ref={ampliado ? undefined : botonAmpliar}
           type="button"
-          onClick={() => setAmpliado(!ampliado)}
-          className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-[1.5px] border-pq-teal text-pq-teal-dark font-bold hover:bg-pq-teal-50 transition-colors"
+          onClick={ampliado ? reducir : ampliar}
+          className="min-h-12 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-[1.5px] border-pq-teal bg-white text-pq-teal font-bold hover:bg-pq-teal-50 transition-colors"
         >
           {ampliado ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           {ampliado ? 'Volver al formulario' : 'Ampliar mapa'}
