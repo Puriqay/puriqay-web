@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
@@ -7,90 +6,57 @@ import LocationPicker from './LocationPicker';
 
 type CompleteProfileModalProps = {
   userId: string;
+  // Solo los campos que están vacíos en el perfil: el modal pide únicamente esos.
+  // Puede incluir 'location' cuando faltan las coordenadas.
   missingFields: string[];
   onCompleted: () => void;
 };
 
-export default function CompleteProfileModal({
-  userId,
-  missingFields,
-  onCompleted,
-}: CompleteProfileModalProps) {
+// Modal bloqueante de "Completado de Perfil Progresivo". Se le muestra solo al
+// equipo interno (COORDINADOR/ADMIN) con datos incompletos, y pide exclusivamente
+// los campos que le faltan. No tiene botón de cerrar a propósito.
+export default function CompleteProfileModal({ userId, missingFields, onCompleted }: CompleteProfileModalProps) {
   const [loading, setLoading] = useState(false);
-
   const falta = (campo: string) => missingFields.includes(campo);
 
-  // Coordenadas seleccionadas en el mapa
+  // Punto de referencia elegido en el mapa (ya redondeado por LocationPicker).
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
 
   const [formData, setFormData] = useState({
-    documentId: '',
-    emergencyPhone: '',
-    studyCenter: '',
-    otherStudyCenter: '',
-    career: '',
-    address: '',
-    medicalConditions: 'Ninguna',
-    shirtSize: '',
+    documentId: '', emergencyPhone: '', studyCenter: '', otherStudyCenter: '',
+    career: '', address: '', medicalConditions: 'Ninguna', shirtSize: ''
   });
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+  // La talla es opcional y no cuenta como dato que "falta".
+  const obligatorios = missingFields.filter(c => c !== 'shirt_size').length;
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Validar que se haya seleccionado un punto en el mapa
+    // La ubicación es un punto en el mapa, no un input: el navegador no la valida con `required`.
     if (falta('location') && (lat === null || lng === null)) {
-      toast.error(
-        'Selecciona un punto de referencia en el mapa para continuar.'
-      );
+      toast.error('Marca en el mapa un punto de referencia cercano a tu domicilio para continuar.');
       return;
     }
 
     setLoading(true);
 
-    // Solo enviamos los campos solicitados
+    // Solo mandamos los campos que se pidieron, para no sobrescribir con vacío
+    // los datos que el perfil ya tenía.
     const payload: Record<string, string | number | null> = {};
-
-    if (falta('document_id')) {
-      payload.document_id = formData.documentId;
-    }
-
-    if (falta('emergency_phone')) {
-      payload.emergency_phone = formData.emergencyPhone;
-    }
-
-    if (falta('study_center')) {
-      payload.study_center =
-        formData.studyCenter === 'Otro'
-          ? limpiarNombre(formData.otherStudyCenter)
-          : formData.studyCenter;
-    }
-
-    if (falta('career')) {
-      payload.career = limpiarNombre(formData.career);
-    }
-
-    if (falta('address')) {
-      payload.address = formData.address;
-    }
-
-    if (falta('medical_conditions')) {
-      payload.medical_conditions = formData.medicalConditions;
-    }
-
-    if (falta('shirt_size')) {
-      payload.shirt_size = formData.shirtSize;
-    }
-
+    if (falta('document_id')) payload.document_id = formData.documentId;
+    if (falta('emergency_phone')) payload.emergency_phone = formData.emergencyPhone;
+    if (falta('study_center')) payload.study_center = formData.studyCenter === 'Otro' ? limpiarNombre(formData.otherStudyCenter) : formData.studyCenter;
+    if (falta('career')) payload.career = limpiarNombre(formData.career);
+    if (falta('address')) payload.address = formData.address;
+    if (falta('medical_conditions')) payload.medical_conditions = formData.medicalConditions;
+    // La talla es opcional: si la deja en blanco se guarda vacía.
+    if (falta('shirt_size')) payload.shirt_size = formData.shirtSize || null;
     if (falta('location')) {
       payload.latitude = lat;
       payload.longitude = lng;
@@ -101,30 +67,28 @@ export default function CompleteProfileModal({
         .from('profiles')
         .update(payload)
         .eq('id', userId)
-        .select('id');
+        .select('id'); // .select() nos devuelve las filas realmente afectadas
 
       if (error) {
         toast.error('Error al guardar tus datos: ' + error.message);
       } else if (!data || data.length === 0) {
-        toast.error(
-          'No se pudo guardar tu perfil: la base de datos no actualizó ninguna fila. Revisa las políticas RLS de la tabla profiles en Supabase.'
-        );
+        // Si RLS bloquea el UPDATE, PostgREST responde OK con 0 filas y sin error:
+        // sin este chequeo el perfil parecía guardarse y volvía a pedirse en el siguiente login.
+        toast.error('No se pudo guardar tu perfil: la base de datos no actualizó ninguna fila. Revisa las políticas RLS de la tabla profiles en Supabase.');
       } else {
         toast.success('¡Perfil completado!');
         onCompleted();
       }
     } catch {
+      // Sin red, supabase-js lanza en vez de devolver `error`: que el botón no quede en "Guardando...".
       toast.error('Ocurrió un error inesperado al guardar tu perfil.');
     } finally {
       setLoading(false);
     }
   };
 
-  const inputClass =
-    'w-full px-4 py-3 border-[1.5px] border-pq-border rounded-xl bg-white focus:border-pq-teal focus:shadow-pq-focus outline-none transition-all font-medium text-pq-ink';
-
-  const labelClass =
-    'block text-sm font-bold text-pq-teal-dark mb-2';
+  const inputClass = "w-full px-4 py-3 border-[1.5px] border-pq-border rounded-xl bg-white focus:border-pq-teal focus:shadow-pq-focus outline-none transition-all font-medium text-pq-ink";
+  const labelClass = "block text-sm font-bold text-pq-teal-dark mb-2";
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-pq-ink/70 backdrop-blur-sm p-4 overflow-y-auto">
@@ -132,16 +96,11 @@ export default function CompleteProfileModal({
 
         <div className="text-center mb-8">
           <h2 className="text-3xl font-black text-pq-teal-deep flex items-center justify-center gap-2">
-            Completa tu Perfil
-            <span className="w-2.5 h-2.5 rounded-full bg-pq-marku mt-2"></span>
+            Completa tu Perfil <span className="w-2.5 h-2.5 rounded-full bg-pq-marku mt-2"></span>
           </h2>
-
           <p className="text-pq-teal-dark/70 font-bold uppercase tracking-widest text-xs mt-2">
-            {missingFields.length === 1
-              ? 'Nos falta un dato'
-              : 'Nos faltan algunos datos'}
+            {obligatorios === 1 ? 'Nos falta un dato' : 'Nos faltan algunos datos'}
           </p>
-
           <p className="text-pq-ink/70 font-medium text-sm mt-4">
             Como parte del equipo interno necesitamos esta información para poder coordinar contigo en las jornadas.
           </p>
@@ -153,49 +112,21 @@ export default function CompleteProfileModal({
             {falta('document_id') && (
               <div>
                 <label className={labelClass}>DNI</label>
-                <input
-                  type="text"
-                  name="documentId"
-                  required
-                  maxLength={8}
-                  inputMode="numeric"
-                  pattern={PATTERNS.dni}
-                  title={TITLES.dni}
-                  value={formData.documentId}
-                  onChange={handleChange}
-                  className={inputClass}
-                />
+                <input type="text" name="documentId" required maxLength={8} inputMode="numeric" pattern={PATTERNS.dni} title={TITLES.dni} value={formData.documentId} onChange={handleChange} className={inputClass} />
               </div>
             )}
 
             {falta('emergency_phone') && (
               <div>
                 <label className={labelClass}>Celular de Emergencia</label>
-                <input
-                  type="tel"
-                  name="emergencyPhone"
-                  required
-                  maxLength={9}
-                  inputMode="numeric"
-                  pattern={PATTERNS.celular}
-                  title={TITLES.celular}
-                  value={formData.emergencyPhone}
-                  onChange={handleChange}
-                  className={inputClass}
-                />
+                <input type="tel" name="emergencyPhone" required maxLength={9} inputMode="numeric" pattern={PATTERNS.celular} title={TITLES.celular} value={formData.emergencyPhone} onChange={handleChange} className={inputClass} />
               </div>
             )}
 
             {falta('study_center') && (
               <div>
                 <label className={labelClass}>Centro de Estudios</label>
-                <select
-                  name="studyCenter"
-                  required
-                  value={formData.studyCenter}
-                  onChange={handleChange}
-                  className={inputClass}
-                >
+                <select name="studyCenter" required value={formData.studyCenter} onChange={handleChange} className={inputClass}>
                   <option value="">Selecciona una opción</option>
                   <option value="UNMSM">UNMSM</option>
                   <option value="UNI">UNI</option>
@@ -204,19 +135,8 @@ export default function CompleteProfileModal({
                   <option value="ULima">Universidad de Lima</option>
                   <option value="Otro">Otro</option>
                 </select>
-
                 {formData.studyCenter === 'Otro' && (
-                  <input
-                    type="text"
-                    name="otherStudyCenter"
-                    placeholder="Escribe tu centro de estudios"
-                    required
-                    pattern={PATTERNS.soloLetras}
-                    title={TITLES.soloLetras}
-                    value={formData.otherStudyCenter}
-                    onChange={handleChange}
-                    className={`${inputClass} mt-3`}
-                  />
+                  <input type="text" name="otherStudyCenter" placeholder="Escribe tu centro de estudios" required pattern={PATTERNS.soloLetras} title={TITLES.soloLetras} value={formData.otherStudyCenter} onChange={handleChange} className={`${inputClass} mt-3`} />
                 )}
               </div>
             )}
@@ -224,94 +144,40 @@ export default function CompleteProfileModal({
             {falta('career') && (
               <div>
                 <label className={labelClass}>Carrera / Profesión</label>
-                <input
-                  type="text"
-                  name="career"
-                  required
-                  pattern={PATTERNS.soloLetras}
-                  title={TITLES.soloLetras}
-                  value={formData.career}
-                  onChange={handleChange}
-                  className={inputClass}
-                />
+                <input type="text" name="career" required pattern={PATTERNS.soloLetras} title={TITLES.soloLetras} value={formData.career} onChange={handleChange} className={inputClass} />
               </div>
             )}
 
             {falta('address') && (
               <div>
                 <label className={labelClass}>Dirección Exacta</label>
-                <input
-                  type="text"
-                  name="address"
-                  required
-                  pattern={PATTERNS.direccion}
-                  title={TITLES.direccion}
-                  value={formData.address}
-                  onChange={handleChange}
-                  className={inputClass}
-                />
+                <input type="text" name="address" required pattern={PATTERNS.direccion} title={TITLES.direccion} value={formData.address} onChange={handleChange} className={inputClass} />
               </div>
             )}
 
             {falta('location') && (
               <div className="md:col-span-2">
-                <label className={labelClass}>
-                  Ubicación referente
-                  <span className="text-pq-error"> *</span>
-                </label>
-
-                <p className="text-sm text-pq-ink/70 mb-3">
-                  Selecciona un punto de referencia cercano a tu domicilio.
-                  No es necesario marcar tu dirección exacta.
+                <label className={labelClass}>Ubicación referente <span className="text-pq-error">*</span></label>
+                <p className="text-sm text-pq-ink/70 font-medium mb-3">
+                  Marca un punto de referencia cercano a tu domicilio. No es necesario que sea tu dirección exacta.
                 </p>
-
-                <LocationPicker
-                  onLocationChange={(latitude, longitude) => {
-                    setLat(latitude);
-                    setLng(longitude);
-                  }}
-                />
-
-                {lat !== null && lng !== null && (
-                  <p className="mt-3 text-sm font-bold text-pq-teal-dark">
-                    ✓ Punto de referencia seleccionado
-                  </p>
-                )}
+                <LocationPicker onLocationChange={(latitude, longitude) => { setLat(latitude); setLng(longitude); }} />
               </div>
             )}
 
             {falta('medical_conditions') && (
               <div>
-                <label className={labelClass}>
-                  Alergias / Condiciones Médicas
-                </label>
-                <input
-                  type="text"
-                  name="medicalConditions"
-                  required
-                  value={formData.medicalConditions}
-                  onChange={handleChange}
-                  className={inputClass}
-                />
+                <label className={labelClass}>Alergias / Condiciones Médicas</label>
+                <input type="text" name="medicalConditions" required value={formData.medicalConditions} onChange={handleChange} className={inputClass} />
               </div>
             )}
 
             {falta('shirt_size') && (
               <div>
                 <label className={labelClass}>
-                  Talla de Polo / Chaleco
-                  <span className="text-xs font-medium text-pq-ink-muted">
-                    {' '}(referencial; la adquisición es opcional)
-                  </span>
+                  Talla de Polo / Chaleco <span className="text-xs font-medium text-pq-ink-muted">(opcional; es referencial, adquirirlo no es obligatorio)</span>
                 </label>
-
-                <select
-                  name="shirtSize"
-                  required
-                  value={formData.shirtSize}
-                  onChange={handleChange}
-                  className={inputClass}
-                >
+                <select name="shirtSize" value={formData.shirtSize} onChange={handleChange} className={inputClass}>
                   <option value="">Selecciona tu talla</option>
                   <option value="S">S</option>
                   <option value="M">M</option>
@@ -323,11 +189,7 @@ export default function CompleteProfileModal({
           </div>
 
           <div className="pt-4 border-t-2 border-dashed border-pq-cream-dark mt-4">
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-4 px-4 rounded-xl shadow-lg shadow-pq-teal/30 hover:-translate-y-0.5 transition-all duration-200"
-            >
+            <button type="submit" disabled={loading} className="w-full bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-4 px-4 rounded-xl shadow-lg shadow-pq-teal/30 hover:-translate-y-0.5 transition-all duration-200">
               {loading ? 'Guardando...' : 'Guardar y Continuar'}
             </button>
           </div>

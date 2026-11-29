@@ -38,8 +38,10 @@ import { Users, QrCode, LogOut, ChevronLeft, Menu, X, House, ClipboardCheck, Cal
 // Solo se le exigen al equipo interno (COORDINADOR/ADMIN): si a uno de ellos le
 // falta alguno, se le bloquea la plataforma con CompleteProfileModal hasta completarlo.
 // Los voluntarios externos nunca ven ese modal.
+// La talla de polo/chaleco no está aquí: es opcional. El modal la ofrece (sin exigirla)
+// solo cuando de todos modos aparece por otro dato que falte.
 const ADVANCED_PROFILE_FIELDS = [
-  'document_id', 'emergency_phone', 'study_center', 'career', 'address', 'medical_conditions', 'shirt_size'
+  'document_id', 'emergency_phone', 'study_center', 'career', 'address', 'medical_conditions'
 ] as const;
 
 // "Ana María" + "Pérez Gómez" -> "Ana Pérez": un nombre y un apellido para el menú.
@@ -172,6 +174,7 @@ export default function Dashboard() {
       const esEquipoInterno = data.role === 'COORDINADOR' || data.role === 'ADMIN';
       const camposVacios: string[] = ADVANCED_PROFILE_FIELDS.filter(field => !data[field]);
       if (!data.latitude || !data.longitude) camposVacios.push('location');
+      if (camposVacios.length > 0 && !data.shirt_size) camposVacios.push('shirt_size');
       setMissingProfileFields(esEquipoInterno ? camposVacios : []);
     }
     setLoading(false);

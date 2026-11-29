@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
 import LoadError from './LoadError';
 import { PATTERNS, TITLES, birthDateLimits, limpiarNombre } from '../lib/validations';
-import { MapPin } from 'lucide-react';
+import LocationPicker from './LocationPicker';
 
 type MiPerfilProps = {
   userId: string;
@@ -37,7 +37,9 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
   const [form, setForm] = useState<Form>(vacio);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [locating, setLocating] = useState(false);
+  // Punto nuevo elegido en el mapa y todavía sin guardar.
+  const [nuevoPunto, setNuevoPunto] = useState<[number, number] | null>(null);
+  const [savingPunto, setSavingPunto] = useState(false);
 
   const fetchPerfil = async () => {
     setLoadError(null);
@@ -91,22 +93,15 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
     setSaving(false);
   };
 
-  const actualizarUbicacion = () => {
-    if (!navigator.geolocation) {
-      toast.error('Tu navegador no permite obtener la ubicación.');
-      return;
+  // La ubicación se guarda aparte del formulario, con su propio botón.
+  const guardarUbicacion = async () => {
+    if (!nuevoPunto) return;
+    setSavingPunto(true);
+    if (await guardar({ latitude: nuevoPunto[0], longitude: nuevoPunto[1] }, 'Ubicación actualizada.')) {
+      setNuevoPunto(null);
+      fetchPerfil();
     }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        if (await guardar({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }, 'Ubicación actualizada.')) fetchPerfil();
-        setLocating(false);
-      },
-      () => {
-        toast.error('No pudimos obtener tu ubicación. Permítela desde el candado de la barra de direcciones.');
-        setLocating(false);
-      }
-    );
+    setSavingPunto(false);
   };
 
   if (loadError) return <LoadError message={loadError} onRetry={fetchPerfil} />;
@@ -194,8 +189,8 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
               <input type="text" name="medical_conditions" required={esInterno} value={form.medical_conditions} onChange={handleChange} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Talla de polo / chaleco</label>
-              <select name="shirt_size" required={esInterno} value={form.shirt_size} onChange={handleChange} className={inputClass}>
+              <label className={labelClass}>Talla de polo / chaleco <span className="text-xs font-medium text-pq-ink-muted">(opcional)</span></label>
+              <select name="shirt_size" value={form.shirt_size} onChange={handleChange} className={inputClass}>
                 <option value="">Selecciona tu talla</option>
                 <option value="S">S</option>
                 <option value="M">M</option>
@@ -203,15 +198,26 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
                 <option value="XL">XL</option>
               </select>
             </div>
-            <div>
-              <label className={labelClass}>Ubicación</label>
-              <button type="button" onClick={actualizarUbicacion} disabled={locating} className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold border-2 bg-pq-cream/50 text-pq-teal-dark border-pq-cream-dark hover:bg-pq-cream transition-all disabled:opacity-60">
-                <MapPin size={18} /> {locating ? 'Obteniendo...' : datos.latitude !== null ? 'Actualizar mi ubicación' : 'Registrar mi ubicación'}
-              </button>
-              <p className="text-xs text-pq-ink/50 font-medium mt-1">
-                {datos.latitude !== null ? 'Ya tienes una ubicación registrada.' : 'Todavía no tienes una ubicación registrada.'}
-              </p>
-            </div>
+          </div>
+
+          <div>
+            <label className={labelClass}>Ubicación referente</label>
+            <p className="text-sm text-pq-ink/70 font-medium mb-3">
+              {datos.latitude !== null && datos.longitude !== null
+                ? 'Este es tu punto de referencia. Para cambiarlo, toca otro lugar del mapa y guarda.'
+                : 'Todavía no tienes un punto de referencia. Marca uno cercano a tu domicilio y guárdalo.'}
+            </p>
+            <LocationPicker
+              initial={datos.latitude !== null && datos.longitude !== null ? [datos.latitude, datos.longitude] : null}
+              onLocationChange={(lat, lng) => setNuevoPunto([lat, lng])}
+            />
+            {nuevoPunto && (
+              <div className="mt-3 flex justify-end">
+                <button type="button" onClick={guardarUbicacion} disabled={savingPunto} className="w-full sm:w-auto bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-6 rounded-xl transition-all disabled:opacity-60">
+                  {savingPunto ? 'Guardando...' : 'Guardar ubicación'}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="pt-4 border-t-2 border-dashed border-pq-cream-dark flex justify-end">
