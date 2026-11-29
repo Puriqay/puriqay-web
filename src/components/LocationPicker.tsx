@@ -96,7 +96,15 @@ export default function LocationPicker({ initial = null, onLocationChange, etiqu
   // Dashboard: abrirlo agrega una entrada y "Atrás" la quita y lo cierra.
   const location = useLocation();
   const navigate = useNavigate();
-  const ampliado = (location.state as { mapa?: boolean } | null)?.mapa === true;
+  const mapaEnHistorial = (location.state as { mapa?: boolean } | null)?.mapa === true;
+  // El `state` del historial sobrevive a una recarga: si el mapa se monta con `mapa`
+  // ya puesto (recargar con el mapa abierto), esa marca se ignora hasta que desaparezca,
+  // así no se muestra ampliado ni un instante, y se quita al montar (efecto de abajo).
+  const marcaHeredada = useRef(mapaEnHistorial);
+  const ampliado = mapaEnHistorial && !marcaHeredada.current;
+  useEffect(() => {
+    if (!mapaEnHistorial) marcaHeredada.current = false;
+  }, [mapaEnHistorial]);
 
   const vista = useRef<Vista>({ centro: initial ?? LIMA, zoom: initial ? 15 : 12 });
   const mapa = useRef<L.Map | null>(null);
@@ -121,7 +129,7 @@ export default function LocationPicker({ initial = null, onLocationChange, etiqu
   // Quita la entrada que agregó `ampliar`. Si no hay una anterior de la app (p. ej. la
   // pestaña se abrió ya con esa entrada), se reemplaza por la misma dirección sin `mapa`.
   const reducir = () => {
-    if (!ampliado) return;
+    if (!mapaEnHistorial) return;
     if (location.key === 'default') {
       const { mapa: _, ...resto } = (location.state as Record<string, unknown> | null) ?? {};
       navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: resto });
@@ -129,6 +137,16 @@ export default function LocationPicker({ initial = null, onLocationChange, etiqu
       navigate(-1);
     }
   };
+
+  // Quita la marca `mapa` heredada. `cierrePedido` evita que el doble montaje de
+  // StrictMode retroceda dos veces en el historial.
+  const cierrePedido = useRef(false);
+  useEffect(() => {
+    if (!marcaHeredada.current || cierrePedido.current) return;
+    cierrePedido.current = true;
+    reducir();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Ampliado, Escape vuelve al formulario.
   useEffect(() => {
