@@ -122,6 +122,8 @@ export default function Dashboard() {
     // final el rol no la permite, solo se descargó un archivo que no se usa.
     CODIGO_PESTANA[activeTab as keyof typeof CODIGO_PESTANA]?.();
     checkUserRole();
+    // Solo al montar: volver a correrlo al cambiar de pestaña pediría el perfil otra vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Dirección vacía, desconocida o de una pestaña que el rol no ve: a Inicio, sin
