@@ -54,3 +54,12 @@ body {
 h1, h2, h3 {
   @apply font-display;
 }
+
+/* Botones +/− del mapa de LocationPicker a 44px (objetivo táctil mínimo). Selector
+   más específico que el de leaflet.css, que se carga después con el chunk del mapa. */
+.selector-mapa .leaflet-bar.leaflet-control-zoom a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+}

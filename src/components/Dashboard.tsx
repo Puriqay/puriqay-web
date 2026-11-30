@@ -38,8 +38,10 @@ import { Users, QrCode, LogOut, ChevronLeft, Menu, X, House, ClipboardCheck, Cal
 // Solo se le exigen al equipo interno (COORDINADOR/ADMIN): si a uno de ellos le
 // falta alguno, se le bloquea la plataforma con CompleteProfileModal hasta completarlo.
 // Los voluntarios externos nunca ven ese modal.
+// La talla de polo/chaleco no está aquí: es opcional. El modal la ofrece (sin exigirla)
+// solo cuando de todos modos aparece por otro dato que falte.
 const ADVANCED_PROFILE_FIELDS = [
-  'document_id', 'emergency_phone', 'study_center', 'career', 'address', 'medical_conditions', 'shirt_size'
+  'document_id', 'emergency_phone', 'study_center', 'career', 'address', 'medical_conditions'
 ] as const;
 
 // "Ana María" + "Pérez Gómez" -> "Ana Pérez": un nombre y un apellido para el menú.
@@ -90,7 +92,23 @@ export default function Dashboard() {
   // que se abre desde la derecha con el botón ☰. Abrirlo agrega una entrada al
   // historial (marcada en su `state`), así "Atrás" lo cierra como en una app de celular.
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const menuMovil = (location.state as { menu?: boolean } | null)?.menu === true;
+  const menuEnHistorial = (location.state as { menu?: boolean } | null)?.menu === true;
+  // El `state` del historial sobrevive a una recarga: si el panel se monta con `menu`
+  // ya puesto (recargar con el menú abierto), esa marca se ignora hasta que desaparezca
+  // y se quita al montar (efecto de abajo), así el menú no reaparece abierto.
+  const menuHeredado = useRef(menuEnHistorial);
+  const menuMovil = menuEnHistorial && !menuHeredado.current;
+  useEffect(() => {
+    if (!menuEnHistorial) menuHeredado.current = false;
+  }, [menuEnHistorial]);
+  // `cierreMenuPedido` evita que el doble montaje de StrictMode retroceda dos veces.
+  const cierreMenuPedido = useRef(false);
+  useEffect(() => {
+    if (!menuHeredado.current || cierreMenuPedido.current) return;
+    cierreMenuPedido.current = true;
+    retroceder(location.pathname);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Pestaña y jornada abierta en "Detalle de Jornada" (se abre desde Inicio,
   // Próximas Jornadas o Jornadas), leídas de la URL.
@@ -172,6 +190,7 @@ export default function Dashboard() {
       const esEquipoInterno = data.role === 'COORDINADOR' || data.role === 'ADMIN';
       const camposVacios: string[] = ADVANCED_PROFILE_FIELDS.filter(field => !data[field]);
       if (!data.latitude || !data.longitude) camposVacios.push('location');
+      if (camposVacios.length > 0 && !data.shirt_size) camposVacios.push('shirt_size');
       setMissingProfileFields(esEquipoInterno ? camposVacios : []);
     }
     setLoading(false);

@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
+import { MapPin } from 'lucide-react';
 import LoadError from './LoadError';
 import { PATTERNS, TITLES, birthDateLimits, limpiarNombre } from '../lib/validations';
-import { MapPin } from 'lucide-react';
+
+// El mapa (Leaflet) solo se descarga cuando la persona pide cambiar su ubicación.
+const LocationPicker = lazy(() => import('./LocationPicker'));
 
 type MiPerfilProps = {
   userId: string;
@@ -37,7 +40,12 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
   const [form, setForm] = useState<Form>(vacio);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [locating, setLocating] = useState(false);
+  // El mapa se abre a pedido ("Actualizar mi ubicación").
+  const [editandoUbicacion, setEditandoUbicacion] = useState(false);
+  // Punto nuevo elegido en el mapa y todavía sin guardar.
+  const [nuevoPunto, setNuevoPunto] = useState<[number, number] | null>(null);
+  const [savingPunto, setSavingPunto] = useState(false);
+  const etiquetaUbicacion = useId();
 
   const fetchPerfil = async () => {
     setLoadError(null);
@@ -66,13 +74,22 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
 
   // Guarda solo las columnas editables; un campo vacío se guarda como vacío (null).
   const guardar = async (payload: Record<string, string | number | null>, mensaje: string) => {
-    const { data, error } = await supabase.from('profiles').update(payload).eq('id', userId).select('id');
-    if (error) {
-      toast.error('No se pudo guardar: ' + error.message);
-      return false;
-    }
-    if (!data || data.length === 0) {
-      toast.error('No se pudo guardar: la base de datos no actualizó tu perfil.');
+    try {
+      const { data, error } = await supabase.from('profiles').update(payload).eq('id', userId).select('id');
+      if (error) {
+        // Sin red, supabase-js suele devolver "TypeError: Failed to fetch": se traduce.
+        toast.error(/failed to fetch|network/i.test(error.message)
+          ? 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.'
+          : 'No se pudo guardar: ' + error.message);
+        return false;
+      }
+      if (!data || data.length === 0) {
+        toast.error('No se pudo guardar: la base de datos no actualizó tu perfil.');
+        return false;
+      }
+    } catch {
+      // Sin red, supabase-js lanza en vez de devolver `error`: que el botón no quede en "Guardando...".
+      toast.error('No se pudo guardar. Revisa tu conexión e intenta de nuevo.');
       return false;
     }
     toast.success(mensaje);
@@ -84,30 +101,35 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
     setSaving(true);
     const payload = Object.fromEntries(EDITABLES.map(c => [c, form[c].trim() || null]));
     for (const c of ['first_name', 'last_name', 'career'] as const) payload[c] = limpiarNombre(form[c]) || null;
-    if (await guardar(payload, 'Tus datos se guardaron.')) {
+    // Un punto nuevo sin guardar viaja con el formulario: "Guardar cambios" guarda todo lo que se ve.
+    const punto = nuevoPunto;
+    const conPunto: Record<string, string | number | null> = punto ? { ...payload, latitude: punto[0], longitude: punto[1] } : payload;
+    if (await guardar(conPunto, punto ? 'Tus datos y tu ubicación se guardaron.' : 'Tus datos se guardaron.')) {
+      if (punto) { setNuevoPunto(null); setEditandoUbicacion(false); }
       onSaved(limpiarNombre(form.first_name), limpiarNombre(form.last_name));
       fetchPerfil();
     }
     setSaving(false);
   };
 
-  const actualizarUbicacion = () => {
-    if (!navigator.geolocation) {
-      toast.error('Tu navegador no permite obtener la ubicación.');
-      return;
+  // La ubicación se guarda aparte del formulario, con su propio botón.
+  const guardarUbicacion = async () => {
+    if (!nuevoPunto) return;
+    setSavingPunto(true);
+    if (await guardar({ latitude: nuevoPunto[0], longitude: nuevoPunto[1] }, 'Ubicación actualizada.')) {
+      setNuevoPunto(null);
+      setEditandoUbicacion(false);
+      fetchPerfil();
     }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        if (await guardar({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }, 'Ubicación actualizada.')) fetchPerfil();
-        setLocating(false);
-      },
-      () => {
-        toast.error('No pudimos obtener tu ubicación. Permítela desde el candado de la barra de direcciones.');
-        setLocating(false);
-      }
-    );
+    setSavingPunto(false);
   };
+
+  const cancelarUbicacion = () => {
+    setNuevoPunto(null);
+    setEditandoUbicacion(false);
+  };
+
+  const botonSecundario = 'min-h-12 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-[1.5px] border-pq-teal bg-white text-pq-teal font-bold hover:bg-pq-teal-50 transition-colors';
 
   if (loadError) return <LoadError message={loadError} onRetry={fetchPerfil} />;
   if (!datos) return <p className="text-pq-teal-dark font-bold animate-pulse p-10 text-center">Cargando tu perfil...</p>;
@@ -194,8 +216,8 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
               <input type="text" name="medical_conditions" required={esInterno} value={form.medical_conditions} onChange={handleChange} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>Talla de polo / chaleco</label>
-              <select name="shirt_size" required={esInterno} value={form.shirt_size} onChange={handleChange} className={inputClass}>
+              <label className={labelClass}>Talla de polo / chaleco <span className="text-xs font-medium text-pq-ink-muted">(opcional)</span></label>
+              <select name="shirt_size" value={form.shirt_size} onChange={handleChange} className={inputClass}>
                 <option value="">Selecciona tu talla</option>
                 <option value="S">S</option>
                 <option value="M">M</option>
@@ -203,19 +225,59 @@ export default function MiPerfil({ userId, onSaved }: MiPerfilProps) {
                 <option value="XL">XL</option>
               </select>
             </div>
-            <div>
-              <label className={labelClass}>Ubicación</label>
-              <button type="button" onClick={actualizarUbicacion} disabled={locating} className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-bold border-2 bg-pq-cream/50 text-pq-teal-dark border-pq-cream-dark hover:bg-pq-cream transition-all disabled:opacity-60">
-                <MapPin size={18} /> {locating ? 'Obteniendo...' : datos.latitude !== null ? 'Actualizar mi ubicación' : 'Registrar mi ubicación'}
-              </button>
-              <p className="text-xs text-pq-ink/50 font-medium mt-1">
-                {datos.latitude !== null ? 'Ya tienes una ubicación registrada.' : 'Todavía no tienes una ubicación registrada.'}
-              </p>
-            </div>
+          </div>
+
+          <div>
+            <p id={etiquetaUbicacion} className={labelClass}>Ubicación referente</p>
+            {!editandoUbicacion ? (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <p className="flex-1 text-sm text-pq-ink/70 font-medium">
+                  {datos.latitude !== null && datos.longitude !== null
+                    ? 'Ya tienes un punto de referencia registrado.'
+                    : 'Todavía no tienes un punto de referencia.'}
+                </p>
+                <button type="button" onClick={() => setEditandoUbicacion(true)} className={botonSecundario}>
+                  <MapPin size={18} />
+                  {datos.latitude !== null && datos.longitude !== null ? 'Actualizar mi ubicación' : 'Registrar mi ubicación'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-pq-ink/70 font-medium mb-3">
+                  Toca un lugar del mapa cercano a tu domicilio y guarda. No es necesario que sea tu dirección exacta.
+                </p>
+                <Suspense fallback={
+                  <div className="h-[320px] flex items-center justify-center rounded-xl border-[1.5px] border-pq-border bg-pq-cream text-sm font-medium text-pq-ink-muted">
+                    Cargando mapa...
+                  </div>
+                }>
+                  <LocationPicker
+                    initial={datos.latitude !== null && datos.longitude !== null ? [datos.latitude, datos.longitude] : null}
+                    etiquetaId={etiquetaUbicacion}
+                    onLocationChange={(lat, lng) => setNuevoPunto([lat, lng])}
+                  />
+                </Suspense>
+                <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-3">
+                  {nuevoPunto && (
+                    <p role="status" className="text-sm font-medium text-pq-marku-ink bg-pq-marku-50 rounded-xl px-4 py-3">
+                      Tu nuevo punto aún no está guardado.
+                    </p>
+                  )}
+                  <button type="button" onClick={cancelarUbicacion} disabled={savingPunto} className={`${botonSecundario} disabled:opacity-60`}>
+                    Cancelar
+                  </button>
+                  {nuevoPunto && (
+                    <button type="button" onClick={guardarUbicacion} disabled={savingPunto || saving} className="w-full sm:w-auto min-h-12 bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-6 rounded-xl shadow-lg shadow-pq-teal/30 transition-all disabled:opacity-60">
+                      {savingPunto ? 'Guardando...' : 'Guardar ubicación'}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           <div className="pt-4 border-t-2 border-dashed border-pq-cream-dark flex justify-end">
-            <button type="submit" disabled={saving} className="w-full md:w-auto bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-8 rounded-xl shadow-lg shadow-pq-teal/30 transition-all disabled:opacity-60">
+            <button type="submit" disabled={saving || savingPunto} className="w-full md:w-auto bg-pq-teal hover:bg-pq-teal-dark text-white font-bold py-3 px-8 rounded-xl shadow-lg shadow-pq-teal/30 transition-all disabled:opacity-60">
               {saving ? 'Guardando...' : 'Guardar cambios'}
             </button>
           </div>

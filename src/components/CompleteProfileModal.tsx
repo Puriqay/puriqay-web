@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
 import { PATTERNS, TITLES, limpiarNombre } from '../lib/validations';
+
+// Leaflet pesa: el modal solo descarga el mapa cuando de verdad falta la ubicación.
+const LocationPicker = lazy(() => import('./LocationPicker'));
 
 type CompleteProfileModalProps = {
   userId: string;
@@ -16,68 +19,32 @@ type CompleteProfileModalProps = {
 // los campos que le faltan. No tiene botón de cerrar a propósito.
 export default function CompleteProfileModal({ userId, missingFields, onCompleted }: CompleteProfileModalProps) {
   const [loading, setLoading] = useState(false);
+  const etiquetaUbicacion = useId();
   const falta = (campo: string) => missingFields.includes(campo);
 
+  // Punto de referencia elegido en el mapa (ya redondeado por LocationPicker).
   const [lat, setLat] = useState<number | null>(null);
   const [lng, setLng] = useState<number | null>(null);
-  const [locationText, setLocationText] = useState('📍 Obtener mi ubicación actual');
-  const [showManualLocation, setShowManualLocation] = useState(false);
-  const [manualLat, setManualLat] = useState('');
-  const [manualLng, setManualLng] = useState('');
 
   const [formData, setFormData] = useState({
     documentId: '', emergencyPhone: '', studyCenter: '', otherStudyCenter: '',
     career: '', address: '', medicalConditions: 'Ninguna', shirtSize: ''
   });
 
+  // La talla es opcional y no cuenta como dato que "falta".
+  const obligatorios = missingFields.filter(c => c !== 'shirt_size').length;
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const handleGetLocation = () => {
-    if (navigator.geolocation) {
-      setLocationText('Obteniendo...');
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          setLat(position.coords.latitude);
-          setLng(position.coords.longitude);
-          setLocationText('✅ Ubicación guardada');
-        },
-        () => {
-          toast.error('No pudimos obtener tu ubicación. Permítela desde el candado de la barra de direcciones o ingresa las coordenadas a mano.');
-          setLocationText('📍 Obtener mi ubicación actual');
-          setShowManualLocation(true);
-        }
-      );
-    } else {
-      toast.error('Tu navegador no soporta geolocalización. Ingresa las coordenadas a mano.');
-      setShowManualLocation(true);
-    }
-  };
-
-  // Alternativa cuando el navegador niega el permiso o no tiene geolocalización: el modal
-  // no se puede cerrar, así que sin esto la persona quedaba atrapada.
-  const parseCoord = (value: string, limit: number) => {
-    const n = Number(value.replace(',', '.'));
-    return value.trim() !== '' && Number.isFinite(n) && Math.abs(n) <= limit ? n : null;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // La ubicación es un botón, no un input: el navegador no la valida con `required`.
-    // Vale la del GPS o, si no hubo permiso, las coordenadas escritas a mano.
-    let finalLat = lat;
-    let finalLng = lng;
-    if (falta('location') && (finalLat === null || finalLng === null)) {
-      finalLat = parseCoord(manualLat, 90);
-      finalLng = parseCoord(manualLng, 180);
-      if (finalLat === null || finalLng === null) {
-        toast.error(showManualLocation
-          ? 'Las coordenadas no son válidas. Latitud entre -90 y 90, longitud entre -180 y 180 (ej. -12.0464 y -77.0428).'
-          : 'Debes registrar tu ubicación actual para continuar.');
-        return;
-      }
+    // La ubicación es un punto en el mapa, no un input: el navegador no la valida con `required`.
+    if (falta('location') && (lat === null || lng === null)) {
+      toast.error('Marca en el mapa un punto de referencia cercano a tu domicilio para continuar.');
+      return;
     }
 
     setLoading(true);
@@ -91,29 +58,36 @@ export default function CompleteProfileModal({ userId, missingFields, onComplete
     if (falta('career')) payload.career = limpiarNombre(formData.career);
     if (falta('address')) payload.address = formData.address;
     if (falta('medical_conditions')) payload.medical_conditions = formData.medicalConditions;
-    if (falta('shirt_size')) payload.shirt_size = formData.shirtSize;
+    // La talla es opcional: si la deja en blanco se guarda vacía.
+    if (falta('shirt_size')) payload.shirt_size = formData.shirtSize || null;
     if (falta('location')) {
-      payload.latitude = finalLat;
-      payload.longitude = finalLng;
+      payload.latitude = lat;
+      payload.longitude = lng;
     }
 
-    const { data, error } = await supabase
-      .from('profiles')
-      .update(payload)
-      .eq('id', userId)
-      .select('id'); // .select() nos devuelve las filas realmente afectadas
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .update(payload)
+        .eq('id', userId)
+        .select('id'); // .select() nos devuelve las filas realmente afectadas
 
-    if (error) {
-      toast.error('Error al guardar tus datos: ' + error.message);
-    } else if (!data || data.length === 0) {
-      // Si RLS bloquea el UPDATE, PostgREST responde OK con 0 filas y sin error:
-      // sin este chequeo el perfil parecía guardarse y volvía a pedirse en el siguiente login.
-      toast.error('No se pudo guardar tu perfil: la base de datos no actualizó ninguna fila. Revisa las políticas RLS de la tabla profiles en Supabase.');
-    } else {
-      toast.success('¡Perfil completado!');
-      onCompleted();
+      if (error) {
+        toast.error('Error al guardar tus datos: ' + error.message);
+      } else if (!data || data.length === 0) {
+        // Si RLS bloquea el UPDATE, PostgREST responde OK con 0 filas y sin error:
+        // sin este chequeo el perfil parecía guardarse y volvía a pedirse en el siguiente login.
+        toast.error('No se pudo guardar tu perfil: la base de datos no actualizó ninguna fila. Revisa las políticas RLS de la tabla profiles en Supabase.');
+      } else {
+        toast.success('¡Perfil completado!');
+        onCompleted();
+      }
+    } catch {
+      // Sin red, supabase-js lanza en vez de devolver `error`: que el botón no quede en "Guardando...".
+      toast.error('Ocurrió un error inesperado al guardar tu perfil.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const inputClass = "w-full px-4 py-3 border-[1.5px] border-pq-border rounded-xl bg-white focus:border-pq-teal focus:shadow-pq-focus outline-none transition-all font-medium text-pq-ink";
@@ -128,7 +102,7 @@ export default function CompleteProfileModal({ userId, missingFields, onComplete
             Completa tu Perfil <span className="w-2.5 h-2.5 rounded-full bg-pq-marku mt-2"></span>
           </h2>
           <p className="text-pq-teal-dark/70 font-bold uppercase tracking-widest text-xs mt-2">
-            {missingFields.length === 1 ? 'Nos falta un dato' : 'Nos faltan algunos datos'}
+            {obligatorios === 1 ? 'Nos falta un dato' : 'Nos faltan algunos datos'}
           </p>
           <p className="text-pq-ink/70 font-medium text-sm mt-4">
             Como parte del equipo interno necesitamos esta información para poder coordinar contigo en las jornadas.
@@ -185,24 +159,18 @@ export default function CompleteProfileModal({ userId, missingFields, onComplete
             )}
 
             {falta('location') && (
-              <div className="flex flex-col justify-end">
-                <label className={labelClass}>Ubicación Actual <span className="text-pq-error">*</span></label>
-                <button type="button" onClick={handleGetLocation} className={`w-full py-3 px-4 rounded-xl font-bold transition-all border-2 ${
-                  lat ? 'bg-pq-teal/10 text-pq-teal-dark border-pq-teal/30 shadow-sm' : 'bg-pq-cream/50 text-pq-ink/60 border-pq-error/20 hover:bg-pq-cream hover:text-pq-teal-dark'
-                }`}>
-                  {locationText}
-                </button>
-                {showManualLocation && !lat && (
-                  <div className="mt-3 space-y-2">
-                    <p className="text-xs text-pq-ink/70 font-medium">
-                      Si tu navegador bloquea la ubicación, escribe las coordenadas. En Google Maps, haz clic derecho sobre tu ubicación y copia los dos números.
-                    </p>
-                    <div className="grid grid-cols-2 gap-3">
-                      <input type="text" inputMode="decimal" name="manualLat" placeholder="Latitud (-12.0464)" value={manualLat} onChange={(e) => setManualLat(e.target.value)} className={inputClass} />
-                      <input type="text" inputMode="decimal" name="manualLng" placeholder="Longitud (-77.0428)" value={manualLng} onChange={(e) => setManualLng(e.target.value)} className={inputClass} />
-                    </div>
+              <div className="md:col-span-2">
+                <p id={etiquetaUbicacion} className={labelClass}>Ubicación referente <span className="text-pq-error">*</span></p>
+                <p className="text-sm text-pq-ink/70 font-medium mb-3">
+                  Marca un punto de referencia cercano a tu domicilio. No es necesario que sea tu dirección exacta.
+                </p>
+                <Suspense fallback={
+                  <div className="h-[320px] flex items-center justify-center rounded-xl border-[1.5px] border-pq-border bg-pq-cream text-sm font-medium text-pq-ink-muted">
+                    Cargando mapa...
                   </div>
-                )}
+                }>
+                  <LocationPicker etiquetaId={etiquetaUbicacion} onLocationChange={(latitude, longitude) => { setLat(latitude); setLng(longitude); }} />
+                </Suspense>
               </div>
             )}
 
@@ -215,8 +183,10 @@ export default function CompleteProfileModal({ userId, missingFields, onComplete
 
             {falta('shirt_size') && (
               <div>
-                <label className={labelClass}>Talla de Polo / Chaleco</label>
-                <select name="shirtSize" required value={formData.shirtSize} onChange={handleChange} className={inputClass}>
+                <label className={labelClass}>
+                  Talla de Polo / Chaleco <span className="text-xs font-medium text-pq-ink-muted">(opcional; es referencial, adquirirlo no es obligatorio)</span>
+                </label>
+                <select name="shirtSize" value={formData.shirtSize} onChange={handleChange} className={inputClass}>
                   <option value="">Selecciona tu talla</option>
                   <option value="S">S</option>
                   <option value="M">M</option>
