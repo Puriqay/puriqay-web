@@ -18,6 +18,7 @@ const CODIGO_PESTANA = {
   locations: () => import('./Locations'),
   jornadas: () => import('./Jornadas'),
   scanner: () => import('./AttendanceScanner'),
+  asistencia_manual: () => import('./AsistenciaManual'),
   marketing: () => import('./MarketingBoard'),
   perfil: () => import('./MiPerfil'),
 } as const;
@@ -25,6 +26,7 @@ const VolunteerList = lazy(CODIGO_PESTANA.volunteers);
 const Locations = lazy(CODIGO_PESTANA.locations);
 const Jornadas = lazy(CODIGO_PESTANA.jornadas);
 const AttendanceScanner = lazy(CODIGO_PESTANA.scanner);
+const AsistenciaManual = lazy(CODIGO_PESTANA.asistencia_manual);
 const MarketingBoard = lazy(CODIGO_PESTANA.marketing);
 const CompleteProfileModal = lazy(() => import('./CompleteProfileModal'));
 const MiPerfil = lazy(CODIGO_PESTANA.perfil);
@@ -32,7 +34,7 @@ const MiPerfil = lazy(CODIGO_PESTANA.perfil);
 const cargandoPestana = (
   <div className="flex justify-center p-10"><p className="text-pq-teal-dark font-medium animate-pulse">Cargando...</p></div>
 );
-import { Users, QrCode, LogOut, ChevronLeft, Menu, X, House, ClipboardCheck, CalendarDays, CalendarCheck, MapPin, Camera, Megaphone, UserCircle } from 'lucide-react';
+import { Users, QrCode, LogOut, ChevronLeft, Menu, X, House, ClipboardCheck, CalendarDays, CalendarCheck, MapPin, Camera, ClipboardPen, Megaphone, UserCircle } from 'lucide-react';
 
 // Campos "avanzados" que Register.tsx ya no pide en la fase 1 (fricción cero).
 // Solo se le exigen al equipo interno (COORDINADOR/ADMIN): si a uno de ellos le
@@ -61,6 +63,7 @@ const DIRECCIONES: Record<string, string> = {
   available_jornadas: 'proximas-jornadas',
   mis_asistencias: 'mis-asistencias',
   scanner: 'control-asistencia',
+  asistencia_manual: 'asistencia-manual',
   qr: 'mi-qr',
   perfil: 'perfil',
 };
@@ -70,9 +73,9 @@ const rutaDe = (tab: string, jornadaId?: string) =>
 
 // Pestañas que no son de todos, con el permiso que piden (las mismas condiciones
 // que muestran su botón en el menú). Abrir una por dirección sin permiso lleva a Inicio.
-const PERMISO_TAB: Record<string, 'gestionaJornadas' | 'veVoluntarios' | 'veMarketing' | 'esInterno'> = {
+const PERMISO_TAB: Record<string, 'gestionaJornadas' | 'veVoluntarios' | 'veMarketing' | 'esInterno' | 'gestionaAsistencias'> = {
   locations: 'gestionaJornadas', jornadas: 'gestionaJornadas', volunteers: 'veVoluntarios',
-  marketing: 'veMarketing', scanner: 'esInterno',
+  marketing: 'veMarketing', scanner: 'esInterno', asistencia_manual: 'gestionaAsistencias',
 };
 
 export default function Dashboard() {
@@ -309,6 +312,7 @@ export default function Dashboard() {
         <SidebarItem id="available_jornadas" label="Próximas Jornadas" icon={CalendarCheck} compacto={compacto} />
         <SidebarItem id="mis_asistencias" label="Mis asistencias" icon={ClipboardCheck} compacto={compacto} />
         {p.esInterno && <SidebarItem id="scanner" label="Control de Asistencia" icon={Camera} compacto={compacto} />}
+        {p.gestionaAsistencias && <SidebarItem id="asistencia_manual" label="Asistencia manual" icon={ClipboardPen} compacto={compacto} />}
         <SidebarItem id="qr" label="Mi Código QR" icon={QrCode} compacto={compacto} />
       </nav>
 
@@ -457,6 +461,12 @@ export default function Dashboard() {
           {!detalle && activeTab === 'scanner' && (
             <div className="max-w-6xl mx-auto">
               <AttendanceScanner />
+            </div>
+          )}
+
+          {!detalle && activeTab === 'asistencia_manual' && (
+            <div className="max-w-[1000px] mx-auto">
+              <AsistenciaManual />
             </div>
           )}
 
