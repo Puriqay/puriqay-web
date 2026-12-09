@@ -1,6 +1,7 @@
 /*
- * Apertura temática de Puriqay (Halloween + Canción Criolla).
- * Se dibuja encima de la vista siguiente y, al terminar, se quita sola.
+ * Apertura temática de Puriqay (Navidad).
+ * Se dibuja encima de la vista siguiente con el logo animado navideño centrado
+ * y, al terminar, se quita sola.
  * Todos los colores llegan como variables desde apertura.js (ver TEMAS).
  */
 
@@ -27,67 +28,23 @@
   opacity: 0;
 }
 
-/* Cada pieza se ubica con su centro en el centro de la pantalla; las animaciones
-   la mueven desde ahí con transform. */
-.pq-ap-pieza {
+.pq-ap-centro {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.pq-ap-halo {
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--pq-ap-halo) 0%, transparent 62%);
-  opacity: 0;
+.pq-ap-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-
-.pq-ap-icono {
-  border-radius: 31%;
-  background: var(--pq-ap-icono);
-}
-.pq-ap-icono svg {
+.pq-ap-logo svg {
   display: block;
   width: 100%;
   height: 100%;
-}
-
-.pq-ap-murcielago svg {
-  display: block;
-  width: 100%;
-  height: auto;
   overflow: visible;
-  fill: var(--pq-ap-murcielago);
-}
-.pq-ap-ala {
-  transform-box: view-box;
-  animation: pq-ap-aleteo-der 0.16s ease-in-out infinite alternate;
-}
-.pq-ap-ala-der {
-  transform-origin: 52px 24px;
-}
-.pq-ap-ala-izq {
-  transform-origin: 48px 24px;
-  animation-name: pq-ap-aleteo-izq;
-}
-@keyframes pq-ap-aleteo-der {
-  from { transform: rotate(-28deg); }
-  to   { transform: rotate(22deg); }
-}
-@keyframes pq-ap-aleteo-izq {
-  from { transform: rotate(28deg); }
-  to   { transform: rotate(-22deg); }
-}
-
-.pq-ap-maraca svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-  transform-origin: 50% 92%;
-}
-
-.pq-ap-nota {
-  font: 700 22px/1 system-ui, sans-serif;
-  color: var(--pq-ap-nota);
-  opacity: 0;
 }

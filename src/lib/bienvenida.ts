@@ -2,7 +2,7 @@
 // Se reproduce sola una única vez por versión: la primera vez que la persona entra
 // a Inicio después de publicarla. Luego solo con el botón del ojo.
 // Cuando TI publique una animación nueva, cambia VERSION_ANIMACION.
-export const VERSION_ANIMACION = '2026-10-dragon-halloween-criollo';
+export const VERSION_ANIMACION = '2026-12-dragon-navidad';
 
 const clave = (userId: string) => `puriqay:animacion:${userId}`;
 
