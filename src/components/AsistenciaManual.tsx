@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import { todayInLima } from '../lib/dates';
@@ -44,8 +44,12 @@ export default function AsistenciaManual() {
   const [personas, setPersonas] = useState<Record<string, Persona>>({});
   const [asistencias, setAsistencias] = useState<Asistencia[]>([]);
   const [inscripciones, setInscripciones] = useState<Record<string, string>>({});
+  // De qué jornada son las asistencias e inscripciones cargadas. Mientras no coincida
+  // con la elegida, la lista no se muestra: así nunca se marca ni se quita sobre los
+  // datos de la jornada anterior.
+  const [listaDe, setListaDe] = useState('');
+  const jornadaVigente = useRef('');
   const [cargandoJornadas, setCargandoJornadas] = useState(true);
-  const [cargandoLista, setCargandoLista] = useState(false);
   const [errorJornadas, setErrorJornadas] = useState<string | null>(null);
   const [errorLista, setErrorLista] = useState<string | null>(null);
 
@@ -62,18 +66,28 @@ export default function AsistenciaManual() {
 
   useEffect(() => {
     cargarJornadas();
+    // Al volver a la pestaña se vuelven a pedir las jornadas: si quedó abierta desde
+    // ayer, aparece la de hoy sin recargar la página.
+    const alVolver = () => { if (document.visibilityState === 'visible') cargarJornadas(true); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
+    jornadaVigente.current = jornadaId;
     if (jornadaId) cargarLista(jornadaId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jornadaId]);
 
   // Las jornadas de hoy y anteriores (hora de Lima), de la más reciente a la más
-  // antigua; las futuras no se pueden marcar. Las personas se piden una sola vez.
-  const cargarJornadas = async () => {
-    setCargandoJornadas(true);
-    setErrorJornadas(null);
+  // antigua; las futuras no se pueden marcar. `silencioso`: refresco al volver a la
+  // pestaña, sin pantalla de carga y sin reemplazar lo que ya se ve si falla.
+  const cargarJornadas = async (silencioso = false) => {
+    if (!silencioso) {
+      setCargandoJornadas(true);
+      setErrorJornadas(null);
+    }
     const [jor, per] = await Promise.all([
       supabase.from('jornadas')
         .select('id, name, date, start_time, end_time, valid_hours')
@@ -84,18 +98,17 @@ export default function AsistenciaManual() {
     ]);
     const error = jor.error || per.error;
     if (error) {
-      setErrorJornadas(error.message);
+      if (!silencioso) setErrorJornadas(error.message);
     } else {
       const lista = (jor.data || []) as Jornada[];
       setJornadas(lista);
       setPersonas(Object.fromEntries((per.data as Persona[]).map(p => [p.id, p])));
       setJornadaId(actual => actual || lista[0]?.id || '');
     }
-    setCargandoJornadas(false);
+    if (!silencioso) setCargandoJornadas(false);
   };
 
   const cargarLista = async (id: string) => {
-    setCargandoLista(true);
     setErrorLista(null);
     const [asi, ins] = await Promise.all([
       supabase.from('asistencias')
@@ -103,22 +116,27 @@ export default function AsistenciaManual() {
         .eq('jornada_id', id),
       supabase.from('inscripciones').select('volunteer_id, status').eq('jornada_id', id),
     ]);
+    // Si mientras tanto se eligió otra jornada, esta respuesta ya no sirve.
+    if (jornadaVigente.current !== id) return;
     const error = asi.error || ins.error;
     if (error) {
       setErrorLista(error.message);
     } else {
       setAsistencias((asi.data || []) as Asistencia[]);
       setInscripciones(Object.fromEntries((ins.data || []).map(i => [i.volunteer_id, i.status])));
+      setListaDe(id);
     }
-    setCargandoLista(false);
   };
 
   const jornada = jornadas.find(j => j.id === jornadaId);
   const asistenciaDe = Object.fromEntries(asistencias.map(a => [a.volunteer_id, a]));
 
+  const filtro = sinTildes(busqueda.trim());
   // Toda cuenta activa, más quien (aunque esté inactivo) se inscribió o tiene asistencia.
+  // Al buscar por nombre salen también las cuentas inactivas, para poder regularizar
+  // la asistencia de alguien desactivado después de la jornada.
   const todas = Object.values(personas)
-    .filter(p => p.is_active !== false || inscripciones[p.id] || asistenciaDe[p.id])
+    .filter(p => p.is_active !== false || inscripciones[p.id] || asistenciaDe[p.id] || filtro)
     .sort((a, b) => nombreCompleto(a).localeCompare(nombreCompleto(b), 'es', { sensitivity: 'base' }));
   const inscritos = todas.filter(p => inscripciones[p.id] === 'ASISTIRÁ');
   const noInscritos = todas.filter(p => inscripciones[p.id] !== 'ASISTIRÁ');
@@ -136,7 +154,6 @@ export default function AsistenciaManual() {
     ASISTIERON: 'Todavía nadie tiene asistencia en esta jornada.',
   };
 
-  const filtro = sinTildes(busqueda.trim());
   const visibles = (pestana === 'INSCRITOS' ? inscritos : pestana === 'NO_INSCRITOS' ? noInscritos : asistieron)
     .filter(p => !filtro || sinTildes(nombreCompleto(p)).includes(filtro));
 
@@ -182,7 +199,8 @@ export default function AsistenciaManual() {
     if (!quitando || !jornada || guardando) return;
     setGuardando(true);
     // RLS responde OK con 0 filas cuando no hay permiso: se pide el id para notarlo.
-    const { data, error } = await supabase.from('asistencias').delete().eq('id', quitando.id).select('id');
+    const { data, error } = await supabase.from('asistencias').delete()
+      .eq('id', quitando.id).eq('jornada_id', jornada.id).select('id');
     setGuardando(false);
     const quien = nombreCompleto(personas[quitando.volunteer_id]);
     setQuitando(null);
@@ -224,7 +242,7 @@ export default function AsistenciaManual() {
               <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-pq-ink-muted">
                 <span className="flex items-center gap-2"><CalendarDays size={16} aria-hidden="true" />{fechaLarga(jornada.date)}</span>
                 <span className="flex items-center gap-2"><Clock size={16} aria-hidden="true" />{horario(jornada)}</span>
-                {!cargandoLista && !errorLista && (
+                {listaDe === jornadaId && !errorLista && (
                   <span className="flex items-center gap-2"><UserCheck size={16} aria-hidden="true" />
                     {asistieron.length} con asistencia · {inscritosQueAsistieron} de {inscritos.length} inscritos
                   </span>
@@ -235,7 +253,7 @@ export default function AsistenciaManual() {
 
           {errorLista ? (
             <LoadError message={errorLista} onRetry={() => cargarLista(jornadaId)} />
-          ) : cargandoLista && asistencias.length === 0 ? (
+          ) : listaDe !== jornadaId ? (
             <p className="text-pq-teal-dark font-medium animate-pulse">Cargando personas...</p>
           ) : (
             <section aria-labelledby="titulo-personas" className="flex flex-col gap-5 p-5 md:p-7 rounded-[20px] bg-white shadow-pq-card">
@@ -306,10 +324,10 @@ export default function AsistenciaManual() {
           corto
           pie={<>
             <BotonSecundario onClick={() => setMarcando(null)} disabled={guardando}>Cancelar</BotonSecundario>
-            <BotonPrimario onClick={marcar} disabled={guardando}>{guardando ? 'Guardando...' : 'Marcar asistencia'}</BotonPrimario>
+            <BotonPrimario type="submit" form="form-marcar" disabled={guardando}>{guardando ? 'Guardando...' : 'Marcar asistencia'}</BotonPrimario>
           </>}
         >
-          <div className="flex flex-col gap-5">
+          <form id="form-marcar" onSubmit={e => { e.preventDefault(); marcar(); }} className="flex flex-col gap-5">
             <div>
               <label htmlFor="hora" className={labelClass}>Hora de llegada <span className="text-pq-error">*</span></label>
               <input id="hora" type="time" value={hora} onChange={e => setHora(e.target.value)} required className={inputClass} />
@@ -322,13 +340,15 @@ export default function AsistenciaManual() {
                 value={nota}
                 onChange={e => setNota(e.target.value)}
                 rows={3}
+                required
+                minLength={MIN_NOTA}
                 maxLength={300}
                 placeholder="Por ejemplo: olvidó su QR, figura en la lista en papel..."
                 className={`${inputClass} resize-none`}
               />
               <p className="text-xs text-pq-ink-muted mt-1">Por qué se marca a mano. Mínimo {MIN_NOTA} caracteres.</p>
             </div>
-          </div>
+          </form>
         </Modal>
       )}
 
@@ -376,13 +396,13 @@ function Fila({ p, inscripcion, asistencia, registro, onMarcar, onQuitar }: {
         </div>
         {cargo && <span className="text-sm text-pq-ink-muted">{cargo}</span>}
         {detalle && <span className="text-sm text-pq-ink-muted">{detalle}</span>}
-        {asistencia?.nota && <span className="text-sm italic text-pq-ink-muted">"{asistencia.nota}"</span>}
+        {asistencia?.nota && <span className="text-sm italic text-pq-ink-muted">«{asistencia.nota}»</span>}
       </div>
       {asistencia ? (
         <button
           type="button"
           onClick={onQuitar}
-          className="min-h-11 px-5 py-2 shrink-0 rounded-xl border-[1.5px] border-pq-error bg-white text-pq-error text-sm font-semibold hover:bg-pq-error-50 transition-colors"
+          className="min-h-12 sm:min-h-11 px-5 py-2 shrink-0 rounded-xl border-[1.5px] border-pq-error bg-white text-pq-error text-sm font-semibold hover:bg-pq-error-50 transition-colors"
         >
           Quitar asistencia
         </button>
@@ -390,7 +410,7 @@ function Fila({ p, inscripcion, asistencia, registro, onMarcar, onQuitar }: {
         <button
           type="button"
           onClick={onMarcar}
-          className="min-h-11 px-5 py-2 shrink-0 rounded-xl border-[1.5px] border-pq-teal bg-white text-pq-teal text-sm font-semibold hover:bg-pq-teal-50 transition-colors"
+          className="min-h-12 sm:min-h-11 px-5 py-2 shrink-0 rounded-xl border-[1.5px] border-pq-teal bg-white text-pq-teal text-sm font-semibold hover:bg-pq-teal-50 transition-colors"
         >
           Marcar asistencia
         </button>
