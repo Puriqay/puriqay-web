@@ -1,5 +1,5 @@
 /*
- * Apertura temática de Puriqay (Navidad): muestra el archivo `logo-animado-navideno.svg`
+ * Apertura temática de Puriqay (Navidad): muestra el archivo `regalo-logo-animado.svg`
  * centrado en la pantalla sobre el fondo de inicio y luego se desvanece sobre la vista
  * siguiente.
  *
@@ -13,7 +13,7 @@
  */
 (function () {
   const SCRIPT_SRC = document.currentScript ? document.currentScript.src : window.location.href;
-  const SVG_URL = new URL('logo-animado-navideno.svg', SCRIPT_SRC).href;
+  const SVG_URL = new URL('regalo-logo-animado.svg', SCRIPT_SRC).href;
 
   // Colores de cada tema. `fondo` es el degradado al que pasa el color sólido.
   const TEMAS = {
@@ -28,11 +28,11 @@
     },
   };
 
-  // Momentos de la animación en ms (a velocidad 1), coordinados con logo-animado-navideno.svg.
+  // Momentos de la animación en ms (a velocidad 1), coordinados con regalo-logo-animado.svg.
   const T = {
     tema: 350,    // el color sólido empieza a pasar al degradado del tema
-    salida: 5900, // todo se desvanece sobre la app (después del destello final)
-    fin: 6400,    // se quita la apertura
+    salida: 7700, // todo se desvanece sobre la app (después del destello final)
+    fin: 8200,    // se quita la apertura
   };
 
   let cacheSvg = null;
@@ -69,7 +69,8 @@
     const cont = o.contenedor;
     const ancho = cont === document.body ? window.innerWidth : cont.clientWidth;
     const alto = cont === document.body ? window.innerHeight : cont.clientHeight;
-    const tamano = Math.round(Math.min(340, Math.max(200, Math.min(ancho, alto) * 0.68)));
+    const altoLogo = Math.round(Math.min(440, Math.max(250, Math.min(alto * 0.54, (ancho * 0.72) * (364 / 250)))));
+    const anchoLogo = Math.round(altoLogo * (250 / 364));
 
     const raiz = crear('pq-apertura' + (cont === document.body ? ' pq-ap-fija' : ''));
     raiz.setAttribute('role', 'presentation');
@@ -83,8 +84,8 @@
 
     const capaLogo = crear('pq-ap-centro');
     const logoCont = crear('pq-ap-logo');
-    logoCont.style.width = tamano + 'px';
-    logoCont.style.height = tamano + 'px';
+    logoCont.style.width = anchoLogo + 'px';
+    logoCont.style.height = altoLogo + 'px';
     capaLogo.append(logoCont);
 
     raiz.append(capaFondo, capaLogo);

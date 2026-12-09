@@ -1,11 +1,11 @@
 # Animación de bienvenida de Markus
 
-Markus navideño aparece centrado en la pantalla al entrar a **Inicio** (con su chimenea y animación en Lottie). El componente es [`src/components/DragonPeek.tsx`](../src/components/DragonPeek.tsx), se muestra desde `Inicio.tsx`, y la regla de "ya la vio" está en [`src/lib/bienvenida.ts`](../src/lib/bienvenida.ts).
+Markus navideño aparece centrado en el nivel inferior de la pantalla al entrar a **Inicio** (con su chimenea y animación en Lottie). El componente es [`src/components/DragonPeek.tsx`](../src/components/DragonPeek.tsx), se muestra desde `Inicio.tsx`, y la regla de "ya la vio" está en [`src/lib/bienvenida.ts`](../src/lib/bienvenida.ts).
 
 ## Qué se ve (~10 s)
 
 - Animación Lottie (`dragon_navidad_v2.json`, 368×346 a 30 fps, 301 cuadros).
-- Aparece centrada en la pantalla solo en Inicio.
+- Aparece en el nivel inferior (centrado horizontalmente) solo en Inicio.
 - Es decorativa: `pointer-events: none` y `position: fixed`, así que no bloquea clics ni mueve el layout.
 - Se reproduce completa una sola vez y desaparece al terminar.
 

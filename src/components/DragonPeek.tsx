@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnimationItem } from 'lottie-web';
 import { animacionVista, marcarAnimacion } from '../lib/bienvenida';
 
-// Markus navideño aparece centrado en la pantalla al entrar a Inicio, usando la
+// Markus navideño aparece en el nivel inferior de la pantalla al entrar a Inicio, usando la
 // animación Lottie (`dragon_navidad_v2.json`). Se reproduce sola solo la primera vez
 // que la persona ve esta versión (ver bienvenida.ts) y si su conexión alcanza; si no,
 // o después, con el botón del ojo. La animación es decorativa: no recibe clics
@@ -10,7 +10,7 @@ import { animacionVista, marcarAnimacion } from '../lib/bienvenida';
 const RUTA_ANIMACION = '/media/dragon/dragon_navidad_v2.json';
 // Si sola no logra empezar en este tiempo (conexión lenta), se cancela sin marcarla
 // como vista: queda el botón y se vuelve a intentar sola en la siguiente visita.
-const ESPERA_AUTOMATICA_MS = 5000;
+const ESPERA_AUTOMATICA_MS = 8000;
 
 // Ahorro de datos activado o red 2G/3G. Solo Chrome/Edge (y Android) lo informan;
 // en Safari y Firefox lo cubre ESPERA_AUTOMATICA_MS.
@@ -90,11 +90,11 @@ function Animacion({ automatica, onEmpieza, onTerminar }: PropsAnimacion) {
   return (
     <div
       aria-hidden="true"
-      className="fixed inset-0 z-30 flex items-center justify-center pointer-events-none p-4"
+      className="fixed inset-x-0 bottom-0 z-30 flex items-end justify-center pointer-events-none px-4"
     >
       <div
         ref={contenedor}
-        className="w-[clamp(240px,72vw,420px)] max-h-[80vh]"
+        className="w-[clamp(220px,60vw,368px)] max-h-[55vh]"
         style={{ aspectRatio: '368 / 346' }}
       />
     </div>
