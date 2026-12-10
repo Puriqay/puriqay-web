@@ -196,3 +196,21 @@ export function descargarCSV(nombreArchivo: string, filas: (string | number | nu
   a.click();
   URL.revokeObjectURL(url);
 }
+export type ResumenVoluntario = {
+  voluntario_id: string;
+  nombre: string | null;
+  apellido: string | null;
+  correo: string | null;
+  dni: string | null;
+  rol: string | null;
+  area_voluntario: string | null;
+  jornadas: {
+    id: string; name: string; date: string;
+    estado: EstadoAsistencia; hora_llegada: string | null;
+  }[];
+};
+
+export async function fetchResumenVoluntarios() {
+  const { data, error } = await supabase.rpc('talento_resumen_voluntarios');
+  return { voluntarios: (data || []) as ResumenVoluntario[], error };
+}
