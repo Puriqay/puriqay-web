@@ -200,7 +200,7 @@ function DetalleIncidencia({ incidencia, nombre, puedeGestionar, onActualizada }
         <>
           <div>
             <p className={labelClass}>Estado de resolución</p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2">
               {(Object.keys(ESTADOS_INCIDENCIA) as EstadoIncidencia[]).map(e => (
                 <button key={e} type="button" aria-pressed={estado === e} onClick={() => setEstado(e)}
                   className={`min-h-11 px-2 py-2 rounded-xl border-[1.5px] text-sm font-semibold transition-colors ${

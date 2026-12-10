@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ListChecks, ShieldAlert, Plus } from 'lucide-react';
+import { ListChecks, ShieldAlert, Plus, Calendar, User } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { EncabezadoPagina, BotonPrimario } from './JornadaUI';
 import AsistenciasTH from './AsistenciasTH';
+import VoluntariosTH from './VoluntariosTH';
 import IncidenciasTH from './IncidenciasTH';
 import NuevaIncidenciaModal from './NuevaIncidenciaModal';
+import MarkuEscribiendo from './MarkuEscribiendo';
 
 type Sub = 'asistencias' | 'incidencias';
+type Vista = 'jornada' | 'voluntario';
 
-// `puedeEditar` = corregir asistencias (solo ADMIN); registrar y gestionar incidencias
-// lo puede todo el que ve el módulo. La base aplica las mismas reglas: esto solo decide
-// qué botones mostrar.
 export default function TalentoHumano({ puedeEditar, veDatosPersonales }: {
   puedeEditar: boolean; veDatosPersonales: boolean;
 }) {
   const [sub, setSub] = useState<Sub>('asistencias');
+  const [vista, setVista] = useState<Vista>('jornada');
   const [nueva, setNueva] = useState(false);
   const [version, setVersion] = useState(0);
   const [pendientes, setPendientes] = useState(0);
@@ -30,6 +31,11 @@ export default function TalentoHumano({ puedeEditar, veDatosPersonales }: {
   const tab = (id: Sub) =>
     `inline-flex items-center gap-2 min-h-11 px-4 py-2 rounded-xl font-semibold text-sm transition-colors ${
       sub === id ? 'bg-pq-teal text-white shadow-md shadow-pq-teal/30' : 'bg-pq-cream text-pq-teal-deep hover:bg-pq-cream-dark'
+    }`;
+
+  const modo = (id: Vista) =>
+    `inline-flex items-center gap-2 min-h-10 px-4 rounded-lg text-sm font-semibold transition-colors ${
+      vista === id ? 'bg-pq-teal text-white' : 'text-pq-teal-deep hover:bg-pq-cream'
     }`;
 
   return (
@@ -56,7 +62,22 @@ export default function TalentoHumano({ puedeEditar, veDatosPersonales }: {
         </BotonPrimario>
       </div>
 
-      {sub === 'asistencias' && <AsistenciasTH puedeEditar={puedeEditar} />}
+      {sub === 'asistencias' && (
+        <>
+          <div className="self-start flex flex-wrap items-center gap-1 bg-white rounded-xl p-1 shadow-pq-card">
+            <span className="px-2 text-xs font-bold text-pq-ink-muted">Modo de vista:</span>
+            <button type="button" aria-pressed={vista === 'jornada'} onClick={() => setVista('jornada')} className={modo('jornada')}>
+              <Calendar size={16} aria-hidden="true" /> Por Jornada
+            </button>
+            <button type="button" aria-pressed={vista === 'voluntario'} onClick={() => setVista('voluntario')} className={modo('voluntario')}>
+              <User size={16} aria-hidden="true" /> Por Voluntario
+            </button>
+          </div>
+
+          {vista === 'jornada' ? <AsistenciasTH puedeEditar={puedeEditar} /> : <VoluntariosTH />}
+        </>
+      )}
+
       {sub === 'incidencias' && <IncidenciasTH version={version} puedeGestionar onCambio={contarPendientes} />}
 
       {nueva && (
@@ -66,6 +87,8 @@ export default function TalentoHumano({ puedeEditar, veDatosPersonales }: {
           onGuardada={() => { setNueva(false); setSub('incidencias'); setVersion(v => v + 1); }}
         />
       )}
+
+      <MarkuEscribiendo />
     </div>
   );
 }

@@ -23,6 +23,7 @@ const rolTexto = (f: FilaAsistencia) =>
 
 const fechaJornada = (fecha: string) => new Date(fecha + 'T12:00:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
 
+
 export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean }) {
   const [jornadas, setJornadas] = useState<JornadaOpt[]>([]);
   const [jornadaId, setJornadaId] = useState('');
@@ -166,7 +167,7 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
         ))}
       </section>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
+      <div className="grid grid-cols-1 gap-6 items-start">
         {/* LISTA */}
         <section className="bg-white p-5 md:p-6 rounded-[20px] shadow-pq-card flex flex-col gap-4">
           <div>
@@ -262,7 +263,7 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
   );
 }
 
-function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerrar }: {
+export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerrar }: {
   jornadaId: string; fila: FilaAsistencia; puedeEditar: boolean; onGuardado: () => void; onCerrar: () => void;
 }) {
   const [estado, setEstado] = useState<EstadoEditable>(esEditable(fila.estado) ? fila.estado : 'ASISTIO');
@@ -298,7 +299,7 @@ function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerrar }: {
   };
 
   return (
-    <section className="bg-white p-5 md:p-6 rounded-[20px] shadow-pq-card flex flex-col gap-5 xl:sticky xl:top-0">
+    <section className="bg-white p-5 md:p-6 rounded-[20px] shadow-pq-card flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-lg font-extrabold text-pq-teal-deep">{puedeEditar ? 'Edición de asistencia' : 'Detalle de asistencia'}</h2>
         <button type="button" onClick={onCerrar} aria-label="Cerrar panel" className="w-9 h-9 shrink-0 rounded-xl bg-pq-cream text-pq-teal-deep flex items-center justify-center">
