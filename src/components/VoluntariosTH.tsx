@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Search, Download, X } from 'lucide-react';
 import LoadError from './LoadError';
 import { BotonSecundario, inputClass, labelClass } from './JornadaUI';
+import { descargarExcel } from '../lib/excel';
 import {
-  ESTADO_INFO, nombreCompleto, iniciales, horaCorta, descargarCSV,
+  ESTADO_INFO, nombreCompleto, iniciales, horaCorta,
   fetchResumenVoluntarios, type ResumenVoluntario, type EstadoAsistencia,
 } from '../lib/talentoHumano.ts';
 
@@ -49,13 +50,23 @@ export default function VoluntariosTH() {
   const pag = Math.min(pagina, paginas);
   const seleccion = lista.find(v => v.voluntario_id === seleccionId) ?? null;
 
-  const exportar = () => descargarCSV('resumen-voluntarios.csv', [
-    ['Voluntario', 'DNI', 'Inscripciones/registros', 'Asistidas', 'Tardanzas', 'Faltas', '% asistencia'],
-    ...filtrados.map(v => {
-      const r = resumir(v);
-      return [nombreCompleto(v), v.dni, v.jornadas.length, r.asistidas, r.tardanzas, r.faltas, r.pct];
-    }),
-  ]);
+const exportar = () => descargarExcel(
+  'resumen-voluntarios',
+  ['Voluntario', 'DNI', 'Inscripciones/registros', 'Asistidas', 'Tardanzas', 'Faltas', '% asistencia'],
+  filtrados.map(v => {
+    const r = resumir(v);
+    return [
+      nombreCompleto(v),
+      v.dni,
+      v.jornadas.length,
+      r.asistidas,
+      r.tardanzas,
+      r.faltas,
+      r.pct,
+    ];
+  }),
+  'Voluntarios',
+);
 
   if (loading) return <p className="p-10 text-center font-bold text-pq-teal-dark animate-pulse">Cargando voluntarios...</p>;
   if (error) return <LoadError message={error} onRetry={cargar} />;

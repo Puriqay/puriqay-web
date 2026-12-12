@@ -45,7 +45,7 @@ export function permisos({ role, area, is_active }: Perfil) {
     supervisaMarketing,
     veMarketing: supervisaMarketing || cargo(INTERNO, [AREAS.COMUNICACION]),
     veTalentoHumano: cargo(INTERNO, [AREAS.GERENCIA, AREAS.TI, AREAS.GESTION_HUMANA]),
-    editaAsistenciaTH: cargo(ADMIN, [AREAS.GERENCIA, AREAS.TI, AREAS.GESTION_HUMANA]),
+    editaAsistenciaTH: esSuperadmin || cargo(INTERNO, [AREAS.GESTION_HUMANA]),
   };
 }
 

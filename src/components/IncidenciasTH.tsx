@@ -4,10 +4,11 @@ import { Search, TriangleAlert, ChevronRight, Download } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Nombre } from '../lib/permisos';
 import LoadError from './LoadError';
+import { descargarExcel } from '../lib/excel';
 import { BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import {
   TIPOS_INCIDENCIA, SEVERIDADES, SEVERIDAD_CHIP, ESTADOS_INCIDENCIA, ESTADO_INCIDENCIA_CHIP, ACCION_BITACORA,
-  fetchIncidencias, fetchBitacora, nombreCompleto, iniciales, fechaHora, descargarCSV,
+  fetchIncidencias, fetchBitacora, nombreCompleto, iniciales, fechaHora,
   type Incidencia, type EstadoIncidencia, type EntradaBitacora,
 } from '../lib/talentoHumano.ts';
 
@@ -51,15 +52,19 @@ export default function IncidenciasTH({ version, puedeGestionar, onCambio }: {
 
   const seleccion = items.find(i => i.id === seleccionId) ?? null;
 
-  const exportar = () => {
-    descargarCSV('incidencias.csv', [
-      ['Fecha', 'Voluntario', 'Tipo', 'Severidad', 'Estado', 'Detalle'],
-      ...items.map(i => [
-        fechaHora(i.ocurrio_en), nombreDe(nombres[i.volunteer_id]), TIPOS_INCIDENCIA[i.tipo],
-        SEVERIDADES[i.severidad], ESTADOS_INCIDENCIA[i.estado], i.detalle,
-      ]),
-    ]);
-  };
+  const exportar = () => descargarExcel(
+  'incidencias',
+  ['Fecha', 'Voluntario', 'Tipo', 'Severidad', 'Estado', 'Detalle'],
+  items.map(i => [
+    fechaHora(i.ocurrio_en),
+    nombreDe(nombres[i.volunteer_id]),
+    TIPOS_INCIDENCIA[i.tipo],
+    SEVERIDADES[i.severidad],
+    ESTADOS_INCIDENCIA[i.estado],
+    i.detalle,
+  ]),
+  'Incidencias',
+);
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-6 items-start">

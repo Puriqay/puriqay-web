@@ -279,8 +279,7 @@ export default function Dashboard() {
         <SidebarItem id="available_jornadas" label="Próximas Jornadas" icon={CalendarCheck} compacto={compacto} />
         <SidebarItem id="mis_asistencias" label="Mis asistencias" icon={ClipboardCheck} compacto={compacto} />
         {p.esInterno && <SidebarItem id="scanner" label="Control de Asistencia" icon={Camera} compacto={compacto} />}
-        {p.veTalentoHumano && <SidebarItem id="talento_humano" label="Talento Humano" icon={UsersRound} nuevo compacto={compacto} />}
-        <SidebarItem id="qr" label="Mi Código QR" icon={QrCode} compacto={compacto} />
+        {p.veTalentoHumano && <SidebarItem id="talento_humano" label="Talento Humano" icon={UsersRound} compacto={compacto} />}        <SidebarItem id="qr" label="Mi Código QR" icon={QrCode} compacto={compacto} />
       </nav>
 
       <div className="p-4 pantalla-baja:p-3 border-t border-pq-cream-dark shrink-0 flex flex-col gap-2 pantalla-baja:gap-1">

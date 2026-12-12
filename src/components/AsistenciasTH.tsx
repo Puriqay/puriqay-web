@@ -4,10 +4,11 @@ import { Search, Pencil, Check, X, Download, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { todayInLima } from '../lib/dates';
 import LoadError from './LoadError';
+import { descargarExcel } from '../lib/excel';
 import { BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import {
   ESTADO_INFO, ESTADOS_EDITABLES, nombreCompleto, iniciales, horaCorta, fechaHora,
-  fetchAsistenciaJornada, guardarRevision, fetchHistorialAsistencia, describirCambio, descargarCSV,
+  fetchAsistenciaJornada, guardarRevision, fetchHistorialAsistencia, describirCambio,
   type EstadoAsistencia, type EstadoEditable, type FilaAsistencia, type CambioAsistencia,
 } from '../lib/talentoHumano.ts';
 
@@ -73,13 +74,20 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
     cargar(jornadaId);
   }, [jornadaId, cargar]);
 
+  // Padrón de la jornada: quien confirmó preregistro o ya tiene un estado distinto de
+  // pendiente. La lista de abajo sigue mostrando a todos (para poder buscar a cualquiera).
+  const filasEnPadron = useMemo(
+    () => filas.filter(f => f.preregistro || f.estado !== 'PENDIENTE'),
+    [filas],
+  );
+
   const stats = useMemo(() => {
     const c: Record<EstadoAsistencia, number> =
       { ASISTIO: 0, TARDANZA: 0, FALTA_JUSTIFICADA: 0, FALTA_INJUSTIFICADA: 0, PENDIENTE: 0 };
-    filas.forEach(f => { c[f.estado]++; });
+    filasEnPadron.forEach(f => { c[f.estado]++; });
     return c;
-  }, [filas]);
-  const total = filas.length;
+  }, [filasEnPadron]);
+  const total = filasEnPadron.length;
   const pct = (n: number) => (total ? `${((n / total) * 100).toFixed(1)}%` : '0%');
 
   const filtradas = useMemo(() => {
@@ -102,13 +110,21 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
   const jornadaActual = jornadas.find(j => j.id === jornadaId);
 
   const exportar = () => {
-    descargarCSV(`asistencia-${jornadaActual?.date ?? 'jornada'}.csv`, [
+    descargarExcel(
+      `asistencia-${jornadaActual?.date ?? 'jornada'}`,
       ['Voluntario', 'Correo', 'DNI', 'Rol', 'Hora de llegada', 'Estado', 'Preregistro confirmado', 'Observaciones'],
-      ...filas.map(f => [
-        nombreCompleto(f), f.correo, f.dni, rolTexto(f), horaCorta(f.hora_llegada),
-        ESTADO_INFO[f.estado].label, f.preregistro ? 'Sí' : 'No', f.observaciones,
+      filasEnPadron.map(f => [
+        nombreCompleto(f),
+        f.correo,
+        f.dni,
+        rolTexto(f),
+        horaCorta(f.hora_llegada),
+        ESTADO_INFO[f.estado].label,
+        f.preregistro ? 'Sí' : 'No',
+        f.observaciones,
       ]),
-    ]);
+      'Asistencias',
+    );
   };
 
   const tarjetas: { estado: EstadoAsistencia; titulo: string }[] = [
@@ -379,7 +395,7 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
       {puedeEditar && (
         <div className="flex flex-wrap justify-end gap-3">
           <BotonSecundario onClick={onCerrar}>Cancelar</BotonSecundario>
-          <BotonPrimario onClick={guardar} disabled={saving || (conHora && !hora)}>
+          <BotonPrimario onClick={guardar} disabled={saving || (conHora && (!hora || !obs.trim()))}>
             {saving ? 'Guardando...' : 'Guardar cambios'}
           </BotonPrimario>
         </div>
