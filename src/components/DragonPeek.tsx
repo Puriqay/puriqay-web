@@ -128,7 +128,7 @@ function Animacion({ automatica, onEmpieza, onTerminar }: PropsAnimacion) {
 
 // Botón del ojo (color del logo, pq-brand), dibujado en SVG para que se vea nítido.
 // Mientras la animación se descarga tras pulsarlo, late y no acepta otro clic.
-function BotonVerAnimacion({ cargando, onClick }: { cargando: boolean; onClick: () => void }) {
+export function BotonVerAnimacion({ cargando, onClick }: { cargando: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
