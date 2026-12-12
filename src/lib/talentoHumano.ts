@@ -185,17 +185,6 @@ export async function fetchBitacora(incidenciaId: string) {
 
 // ─── Exportar ────────────────────────────────────────────────────────────────
 
-// CSV con BOM para que Excel respete las tildes.
-export function descargarCSV(nombreArchivo: string, filas: (string | number | null | undefined)[][]) {
-  const celda = (v: string | number | null | undefined) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csv = '\uFEFF' + filas.map(f => f.map(celda).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombreArchivo;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 export type ResumenVoluntario = {
   voluntario_id: string;
   nombre: string | null;

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
 import { Search, Download, X } from 'lucide-react';
 import LoadError from './LoadError';
 import { BotonSecundario, inputClass, labelClass } from './JornadaUI';
+import { descargarExcel, nombreArchivo } from '../lib/excel';
 import {
-  ESTADO_INFO, nombreCompleto, iniciales, horaCorta, descargarCSV,
+  ESTADO_INFO, nombreCompleto, iniciales, horaCorta,
   fetchResumenVoluntarios, type ResumenVoluntario, type EstadoAsistencia,
 } from '../lib/talentoHumano.ts';
 
@@ -49,13 +51,36 @@ export default function VoluntariosTH() {
   const pag = Math.min(pagina, paginas);
   const seleccion = lista.find(v => v.voluntario_id === seleccionId) ?? null;
 
-  const exportar = () => descargarCSV('resumen-voluntarios.csv', [
-    ['Voluntario', 'DNI', 'Inscripciones/registros', 'Asistidas', 'Tardanzas', 'Faltas', '% asistencia'],
-    ...filtrados.map(v => {
-      const r = resumir(v);
-      return [nombreCompleto(v), v.dni, v.jornadas.length, r.asistidas, r.tardanzas, r.faltas, r.pct];
-    }),
-  ]);
+  const exportar = async () => {
+    try {
+      await descargarExcel(nombreArchivo('resumen-voluntarios'), [{
+        nombre: 'Voluntarios',
+        columnas: [
+          { titulo: 'Voluntario', ancho: 28 },
+          { titulo: 'DNI', ancho: 16 },
+          { titulo: 'Inscripciones/registros', ancho: 24 },
+          { titulo: 'Asistidas', ancho: 14 },
+          { titulo: 'Tardanzas', ancho: 14 },
+          { titulo: 'Faltas', ancho: 14 },
+          { titulo: '% asistencia', ancho: 16 },
+        ],
+        filas: filtrados.map(v => {
+          const r = resumir(v);
+          return [
+            nombreCompleto(v),
+            v.dni,
+            v.jornadas.length,
+            r.asistidas,
+            r.tardanzas,
+            r.faltas,
+            r.pct,
+          ];
+        }),
+      }]);
+    } catch (e) {
+      toast.error('No se pudo generar el Excel: ' + (e instanceof Error ? e.message : String(e)));
+    }
+  };
 
   if (loading) return <p className="p-10 text-center font-bold text-pq-teal-dark animate-pulse">Cargando voluntarios...</p>;
   if (error) return <LoadError message={error} onRetry={cargar} />;

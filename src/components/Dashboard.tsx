@@ -315,7 +315,7 @@ export default function Dashboard() {
         <SidebarItem id="available_jornadas" label="Próximas Jornadas" icon={CalendarCheck} compacto={compacto} />
         <SidebarItem id="mis_asistencias" label="Mis asistencias" icon={ClipboardCheck} compacto={compacto} />
         {p.esInterno && <SidebarItem id="scanner" label="Control de Asistencia" icon={Camera} compacto={compacto} />}
-        {p.veTalentoHumano && <SidebarItem id="talento_humano" label="Talento Humano" icon={UsersRound} nuevo compacto={compacto} />}
+        {p.veTalentoHumano && <SidebarItem id="talento_humano" label="Talento Humano" icon={UsersRound} compacto={compacto} />}
         <SidebarItem id="qr" label="Mi Código QR" icon={QrCode} compacto={compacto} />
       </nav>
 

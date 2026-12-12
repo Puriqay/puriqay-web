@@ -4,10 +4,11 @@ import { Search, TriangleAlert, ChevronRight, Download } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Nombre } from '../lib/permisos';
 import LoadError from './LoadError';
+import { descargarExcel, nombreArchivo } from '../lib/excel';
 import { BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import {
   TIPOS_INCIDENCIA, SEVERIDADES, SEVERIDAD_CHIP, ESTADOS_INCIDENCIA, ESTADO_INCIDENCIA_CHIP, ACCION_BITACORA,
-  fetchIncidencias, fetchBitacora, nombreCompleto, iniciales, fechaHora, descargarCSV,
+  fetchIncidencias, fetchBitacora, nombreCompleto, iniciales, fechaHora,
   type Incidencia, type EstadoIncidencia, type EntradaBitacora,
 } from '../lib/talentoHumano.ts';
 
@@ -51,14 +52,30 @@ export default function IncidenciasTH({ version, puedeGestionar, onCambio }: {
 
   const seleccion = items.find(i => i.id === seleccionId) ?? null;
 
-  const exportar = () => {
-    descargarCSV('incidencias.csv', [
-      ['Fecha', 'Voluntario', 'Tipo', 'Severidad', 'Estado', 'Detalle'],
-      ...items.map(i => [
-        fechaHora(i.ocurrio_en), nombreDe(nombres[i.volunteer_id]), TIPOS_INCIDENCIA[i.tipo],
-        SEVERIDADES[i.severidad], ESTADOS_INCIDENCIA[i.estado], i.detalle,
-      ]),
-    ]);
+  const exportar = async () => {
+    try {
+      await descargarExcel(nombreArchivo('incidencias'), [{
+        nombre: 'Incidencias',
+        columnas: [
+          { titulo: 'Fecha', ancho: 22 },
+          { titulo: 'Voluntario', ancho: 28 },
+          { titulo: 'Tipo', ancho: 24 },
+          { titulo: 'Severidad', ancho: 18 },
+          { titulo: 'Estado', ancho: 18 },
+          { titulo: 'Detalle', ancho: 44 },
+        ],
+        filas: items.map(i => [
+          fechaHora(i.ocurrio_en),
+          nombreDe(nombres[i.volunteer_id]),
+          TIPOS_INCIDENCIA[i.tipo],
+          SEVERIDADES[i.severidad],
+          ESTADOS_INCIDENCIA[i.estado],
+          i.detalle,
+        ]),
+      }]);
+    } catch (e) {
+      toast.error('No se pudo generar el Excel: ' + (e instanceof Error ? e.message : String(e)));
+    }
   };
 
   return (
