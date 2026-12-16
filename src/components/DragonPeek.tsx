@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { animacionVista, marcarAnimacion } from '../lib/bienvenida';
 
-// Markus se asoma desde la esquina inferior derecha de Inicio: Markus Halloween
-// saluda, se transforma en Markus criollo, este toca la guitarra y sale de la
-// pantalla por la derecha (el video termina vacío). Se reproduce sola solo la
-// primera vez que la persona ve esta versión (ver bienvenida.ts) y si su conexión
-// alcanza; si no, o después, con el botón del ojo. La animación es decorativa: no
-// recibe clics (pointer-events: none) y, al ser position: fixed, no mueve el layout.
+// Markus navideño cruza el cuadro de izquierda a derecha sobre fondo transparente
+// en Inicio: entra por la izquierda, hace gestos, gira, guiña un ojo, saluda y
+// sale por la derecha. Se reproduce sola solo la primera vez que la persona ve
+// esta versión (ver bienvenida.ts) y si su conexión alcanza; si no, o después,
+// con el botón del ojo. La animación es decorativa: no recibe clics
+// (pointer-events: none) y, al ser position: fixed, no mueve el layout.
 const RUTA = '/media/dragon/dragon-esquina';
-const DURACION_MS = 5600;
+// Suma de los tiempos de cuadro del WebP, incluido el cuadro vacío final de 100 ms.
+const DURACION_MS = 8099;
 // Si sola no logra empezar en este tiempo (conexión lenta), se cancela sin marcarla
 // como vista: queda el botón y se vuelve a intentar sola en la siguiente visita.
 const ESPERA_AUTOMATICA_MS = 4000;
@@ -29,24 +30,28 @@ const conexionLenta = () => {
   return !!c && (!!c.saveData || /2g|3g/.test(c.effectiveType ?? ''));
 };
 
-// El cuadro mide 760×720: a la izquierda del dragón deja espacio transparente para
-// las notas musicales que salen de la guitarra.
+// El cuadro es 16:9 (960×540 escritorio, 640×360 móvil) con fondo transparente y
+// Markus cruza de izquierda a derecha. Tanto en celular como en computadora su
+// alto nunca supera la mitad del alto de la pantalla (50dvh) sin recortar el video.
+// En celular queda centrado abajo y ocupa como máximo el 80 % del ancho, para que
+// Markus no sea más alto que en las animaciones anteriores y tape menos las tarjetas.
+// Como así el cuadro ya no llega a los bordes de la pantalla, sus extremos se
+// desvanecen (mask-image) para que Markus se funda al entrar y salir en vez de
+// cortarse en una línea;
+// en escritorio (md:) arranca en el borde izquierdo de Inicio ("Próximas Jornadas")
+// y a la altura inferior de "Cerrar Sesión".
 const estilo = {
-  position: 'fixed',
-  right: 0,
-  bottom: 0,
   height: 'auto',
-  aspectRatio: '760 / 720',
+  aspectRatio: '16 / 9',
   pointerEvents: 'none',
   zIndex: 30,
 } as const;
 
-// En celular es más chico para no tapar el botón "Ver detalles" de las tarjetas.
-// Desde 640 px (sm) es un 20 % menor que el tamaño original (clamp(217px,35.3vw,516px)).
-const ancho = 'w-[clamp(136px,40.7vw,217px)] sm:w-[clamp(174px,28.2vw,413px)]';
+const posicionYTamano =
+  'fixed left-1/2 bottom-0 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-4 pantalla-baja:md:bottom-3 w-[min(80%,calc(50dvh*16/9))] max-md:[mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)] md:w-[min(var(--ancho-inicio,100%),calc(50dvh*16/9))]';
 
-// El WebP se descarga una vez (el de 570 px en pantallas chicas, el de 760 en las
-// demás); cada repetición usa una URL blob nueva para que empiece desde el principio.
+// El WebP se descarga una vez (el de 640×360 en pantallas chicas, el de 960×540
+// en las demás); cada repetición usa una URL blob nueva para que empiece desde el principio.
 let webp: Promise<Blob> | null = null;
 const cargarWebP = () => (webp ??= fetch(
   window.matchMedia('(max-width: 639px)').matches ? `${RUTA}-movil.webp` : `${RUTA}.webp`,
@@ -60,8 +65,22 @@ type PropsAnimacion = { automatica: boolean; onEmpieza: () => void; onTerminar: 
 function Animacion({ automatica, onEmpieza, onTerminar }: PropsAnimacion) {
   const [modo] = useState(() => (usaWebP() ? 'webp' : 'video'));
   const video = useRef<HTMLVideoElement>(null);
+  const imagen = useRef<HTMLImageElement>(null);
   const [blob, setBlob] = useState<string | null>(null);
   const empezo = useRef(false);
+
+  // En escritorio el cuadro se alinea al ancho del contenedor de Inicio para no
+  // desbordar en pantallas medianas (p. ej. 768–1023 px con menú abierto).
+  useEffect(() => {
+    const el = video.current ?? imagen.current;
+    const padre = el?.parentElement;
+    if (!el || !padre) return;
+    const actualizar = () => el.style.setProperty('--ancho-inicio', `${padre.clientWidth}px`);
+    actualizar();
+    const ro = new ResizeObserver(actualizar);
+    ro.observe(padre);
+    return () => ro.disconnect();
+  }, [blob]);
 
   const empezar = useCallback(() => {
     if (empezo.current) return;
@@ -97,6 +116,9 @@ function Animacion({ automatica, onEmpieza, onTerminar }: PropsAnimacion) {
   }, [modo, empezar, onTerminar]);
 
   // El WebP no avisa cuando termina: se espera lo que dura desde que se muestra.
+  // Se reproduce una sola vez (loop = 1) y su último cuadro es transparente, así que
+  // si este temporizador se atrasa (pestaña en segundo plano, equipo ocupado) solo
+  // queda un cuadro vacío en pantalla un poco más; Markus no vuelve a cruzar.
   useEffect(() => {
     if (!blob) return;
     const t = setTimeout(onTerminar, DURACION_MS);
@@ -117,13 +139,13 @@ function Animacion({ automatica, onEmpieza, onTerminar }: PropsAnimacion) {
         onCanPlayThrough={reproducir}
         onEnded={onTerminar}
         onError={onTerminar}
-        className={ancho}
+        className={posicionYTamano}
         style={estilo}
       />
     );
   }
   if (!blob) return null;
-  return <img src={blob} alt="" aria-hidden="true" draggable={false} className={ancho} style={estilo} />;
+  return <img ref={imagen} src={blob} alt="" aria-hidden="true" draggable={false} className={posicionYTamano} style={estilo} />;
 }
 
 // Botón del ojo (color del logo, pq-brand), dibujado en SVG para que se vea nítido.
@@ -154,7 +176,8 @@ type Estado = 'quieto' | 'cargando' | 'en_curso';
 
 export default function DragonPeek({ userId }: { userId: string }) {
   // Sola, solo si esta versión es nueva para la persona y su conexión no es lenta.
-  // También con "reducir movimiento": es una sola vez, breve y en una esquina.
+  // También con "reducir movimiento", a propósito: se reproduce sola una sola vez por
+  // versión (unos 8 s cruzando la parte inferior) y luego solo con el botón.
   // Con el botón se reproduce siempre: es una acción suya.
   const [automatica, setAutomatica] = useState(
     () => !animacionVista(userId) && !conexionLenta());
