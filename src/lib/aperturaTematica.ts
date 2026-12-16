@@ -40,7 +40,7 @@ export function mostrarApertura(): Promise<void> {
     const quitar = () => {
       if (quitada) return;
       quitada = true;
-      window.removeEventListener('keydown', saltar);
+      window.removeEventListener('keydown', saltarConTecla);
       raiz.remove();
       resolver();
     };
@@ -63,24 +63,34 @@ export function mostrarApertura(): Promise<void> {
       duration: T.fin - T.salida,
       easing: salir,
     });
-    // Desde aquí la app ya se puede tocar.
-    const tocable = setTimeout(() => { raiz.style.pointerEvents = 'none'; }, T.salida);
+    // Desde aquí la app ya se puede tocar y ya no se puede saltar: está desapareciendo.
+    const tocable = setTimeout(() => {
+      raiz.style.pointerEvents = 'none';
+      window.removeEventListener('keydown', saltarConTecla);
+    }, T.salida);
     const fin = terminar(T.fin);
 
-    // Un toque, clic o tecla la salta: se desvanece en 300 ms. Mientras tanto sigue
-    // recibiendo los toques, para que el que la salta no pulse lo que hay debajo.
+    // Un toque, clic o Enter/Espacio/Escape la salta: se desvanece en 300 ms. Se usa
+    // `click` y no `pointerdown` para que el gesto termine entero sobre la apertura:
+    // con un toque largo, el `click` caería en lo que hay debajo si ya se hubiera quitado.
     let saltada = false;
-    function saltar(e: Event) {
+    const saltar = () => {
       if (saltada || quitada) return;
       saltada = true;
-      e.preventDefault();
+      window.removeEventListener('keydown', saltarConTecla);
       clearTimeout(tocable);
       clearTimeout(fin);
       salida.cancel();
       raiz.animate([{ opacity: 1 }, { opacity: 0 }], { fill: 'forwards', duration: 300, easing: salir });
       terminar(300);
+    };
+    function saltarConTecla(e: KeyboardEvent) {
+      // Los atajos (Ctrl+R, Ctrl+C, …) y las demás teclas siguen llegando a la app.
+      if (e.ctrlKey || e.metaKey || e.altKey || !['Enter', ' ', 'Escape'].includes(e.key)) return;
+      e.preventDefault();
+      saltar();
     }
-    raiz.addEventListener('pointerdown', saltar);
-    window.addEventListener('keydown', saltar);
+    raiz.addEventListener('click', saltar);
+    window.addEventListener('keydown', saltarConTecla);
   });
 }
