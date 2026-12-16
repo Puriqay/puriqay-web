@@ -1,0 +1,38 @@
+# Comprueba cada PR hacia main. Es el check que exige la ruleset de main para fusionar.
+# No usa secretos: el repo es público y los PRs pueden venir de cualquiera.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Un commit nuevo en el PR cancela la comprobación anterior, que ya no importa.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  comprobar:
+    name: Lint y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      # Build con el .env de producción y las mismas comprobaciones que el despliegue
+      # (variables, Supabase de producción, archivos de la PWA), sin subir nada.
+      - run: npm run deploy -- --sin-subir
+
+      # Pendiente: tests, cuando el repo tenga.

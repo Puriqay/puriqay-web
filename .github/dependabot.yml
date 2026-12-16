@@ -1,0 +1,29 @@
+# Propone actualizaciones de dependencias cada semana, en PRs que pasan por el CI.
+# Menores y parches de forma regular; versiones mayores planificadas y una por una.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Lima
+    open-pull-requests-limit: 5
+    groups:
+      # Todas las menores y parches en un solo PR.
+      menores-y-parches:
+        update-types: [minor, patch]
+    ignore:
+      # Mayores que se deciden aparte: TypeScript cambia el chequeo de tipos y
+      # @types/node debe seguir la versión de Node que usamos (24).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Lima

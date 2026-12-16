@@ -1,4 +1,6 @@
-// Despliegue manual a Cloudflare Pages (proyecto `puriqay-web`, dominio app.puriqay.org).
+// Despliegue a Cloudflare Pages (proyecto `puriqay-web`, dominio app.puriqay.org).
+// Lo usan el workflow `.github/workflows/deploy.yml` (al fusionar en main) y, como
+// despliegue manual de emergencia, `npm run publicar`.
 //
 // Construye con las variables de producción de `.env` (NO las de `.env.local`, que
 // apuntan al Supabase local y Vite les da prioridad sobre `.env`), comprueba que el
@@ -8,7 +10,13 @@
 // previa de Cloudflare en <rama>.<proyecto>.pages.dev sin tocar app.puriqay.org.
 // Ojo: usa el mismo Supabase de producción, con datos reales.
 //
-// Requiere haber iniciado sesión antes: `npx wrangler login`.
+// `npm run deploy -- --sin-subir` construye y hace todas las comprobaciones, pero no
+// sube nada: es lo que corre el CI en cada PR.
+//
+// Tras un despliegue a producción comprueba que app.puriqay.org sirve el build nuevo.
+//
+// Credenciales de Cloudflare: en GitHub Actions, los secretos CLOUDFLARE_API_TOKEN y
+// CLOUDFLARE_ACCOUNT_ID del environment `production`; en una máquina, `npx wrangler login`.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,6 +43,7 @@ function run(cmd, args, env) {
   if (r.status !== 0) fail(`Falló: ${cmd} ${args.join(' ')}`);
 }
 
+const sinSubir = process.argv.includes('--sin-subir');
 const previewArg = process.argv.slice(2).find((a) => a === '--preview' || a.startsWith('--preview='));
 const branch = previewArg ? (previewArg.split('=')[1] || 'prueba') : 'main';
 if (previewArg && (branch === 'main' || !/^[a-z0-9][a-z0-9-]*$/.test(branch))) {
@@ -77,7 +86,28 @@ for (const file of ['sw.js', 'manifest.webmanifest', '_headers', 'pwa-192x192.pn
   if (!existsSync(join('dist', file))) fail(`Falta dist/${file}; la PWA quedaría rota. No se despliega.`);
 }
 
+if (sinSubir) {
+  console.log('\n[deploy] Build y comprobaciones correctos; no se sube nada (--sin-subir).');
+  process.exit(0);
+}
+
 run('npx', ['wrangler', 'pages', 'deploy', 'dist', '--project-name', PROJECT, '--branch', branch, '--commit-dirty=true'], env);
-console.log(previewArg
-  ? `\n[deploy] Vista previa publicada en la rama "${branch}"; su URL está en la salida de wrangler de arriba.`
-  : '\n[deploy] Listo: https://app.puriqay.org');
+if (previewArg) {
+  console.log(`\n[deploy] Vista previa publicada en la rama "${branch}"; su URL está en la salida de wrangler de arriba.`);
+  process.exit(0);
+}
+
+// wrangler puede terminar bien sin que producción cambie: por ejemplo, si en Cloudflare
+// la rama de producción del proyecto no es `main`, el build queda como vista previa.
+const SITIO = 'https://app.puriqay.org';
+const local = readFileSync(join('dist', 'index.html'), 'utf8').match(/assets\/index-[^"]+\.js/)?.[0];
+let servido = null;
+for (let intento = 0; intento < 5 && servido !== local; intento++) {
+  if (intento) await new Promise((r) => setTimeout(r, 3000));
+  const html = await fetch(`${SITIO}/?v=${Date.now()}`, { cache: 'no-store' }).then((r) => r.text()).catch(() => '');
+  servido = html.match(/assets\/index-[^"]+\.js/)?.[0] ?? null;
+}
+if (servido !== local) {
+  fail(`El despliegue terminó, pero ${SITIO} sirve ${servido ?? 'nada reconocible'} en vez de ${local}. Revísalo en Cloudflare.`);
+}
+console.log(`\n[deploy] Listo: ${SITIO} sirve el build nuevo.`);

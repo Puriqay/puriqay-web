@@ -1,0 +1,46 @@
+# Despliega a producción (app.puriqay.org) cada vez que main cambia, es decir, al
+# fusionar un PR. También se puede lanzar a mano desde la pestaña Actions.
+name: Despliegue
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un despliegue a la vez y en orden: si se fusionan dos PRs seguidos, el segundo
+# espera al primero, y producción siempre termina con el último commit de main.
+concurrency:
+  group: despliegue-produccion
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    name: Desplegar a producción
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Los secretos de Cloudflare viven en este environment, limitado a la rama main.
+    environment:
+      name: production
+      url: https://app.puriqay.org
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Por si el commit llegó a main sin pasar por el CI (bypass de emergencia).
+      - run: npm run lint
+
+      # Build, comprobaciones, subida con wrangler y verificación de que el sitio
+      # sirve el build nuevo (scripts/deploy.mjs).
+      - run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
