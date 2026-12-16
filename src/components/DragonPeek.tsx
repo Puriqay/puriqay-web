@@ -8,7 +8,8 @@ import { animacionVista, marcarAnimacion } from '../lib/bienvenida';
 // con el botón del ojo. La animación es decorativa: no recibe clics
 // (pointer-events: none) y, al ser position: fixed, no mueve el layout.
 const RUTA = '/media/dragon/dragon-esquina';
-const DURACION_MS = 7999;
+// Suma de los tiempos de cuadro del WebP, incluido el cuadro vacío final de 100 ms.
+const DURACION_MS = 8099;
 // Si sola no logra empezar en este tiempo (conexión lenta), se cancela sin marcarla
 // como vista: queda el botón y se vuelve a intentar sola en la siguiente visita.
 const ESPERA_AUTOMATICA_MS = 4000;
@@ -32,8 +33,10 @@ const conexionLenta = () => {
 // El cuadro es 16:9 (960×540 escritorio, 640×360 móvil) con fondo transparente y
 // Markus cruza de izquierda a derecha. Tanto en celular como en computadora su
 // alto nunca supera la mitad del alto de la pantalla (50dvh) sin recortar el video.
-// En celular queda centrado abajo; en escritorio (md:) arranca en el borde
-// izquierdo de Inicio ("Próximas Jornadas") y a la altura inferior de "Cerrar Sesión".
+// En celular queda centrado abajo y ocupa como máximo el 80 % del ancho, para que
+// Markus no sea más alto que en las animaciones anteriores y tape menos las tarjetas;
+// en escritorio (md:) arranca en el borde izquierdo de Inicio ("Próximas Jornadas")
+// y a la altura inferior de "Cerrar Sesión".
 const estilo = {
   height: 'auto',
   aspectRatio: '16 / 9',
@@ -42,7 +45,7 @@ const estilo = {
 } as const;
 
 const posicionYTamano =
-  'fixed left-1/2 bottom-0 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-4 pantalla-baja:md:bottom-3 w-[min(100%,calc(50dvh*16/9))] md:w-[min(var(--ancho-inicio,100%),calc(50dvh*16/9))]';
+  'fixed left-1/2 bottom-0 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-4 pantalla-baja:md:bottom-3 w-[min(80%,calc(50dvh*16/9))] md:w-[min(var(--ancho-inicio,100%),calc(50dvh*16/9))]';
 
 // El WebP se descarga una vez (el de 640×360 en pantallas chicas, el de 960×540
 // en las demás); cada repetición usa una URL blob nueva para que empiece desde el principio.
@@ -110,6 +113,9 @@ function Animacion({ automatica, onEmpieza, onTerminar }: PropsAnimacion) {
   }, [modo, empezar, onTerminar]);
 
   // El WebP no avisa cuando termina: se espera lo que dura desde que se muestra.
+  // Se reproduce una sola vez (loop = 1) y su último cuadro es transparente, así que
+  // si este temporizador se atrasa (pestaña en segundo plano, equipo ocupado) solo
+  // queda un cuadro vacío en pantalla un poco más; Markus no vuelve a cruzar.
   useEffect(() => {
     if (!blob) return;
     const t = setTimeout(onTerminar, DURACION_MS);
@@ -167,7 +173,8 @@ type Estado = 'quieto' | 'cargando' | 'en_curso';
 
 export default function DragonPeek({ userId }: { userId: string }) {
   // Sola, solo si esta versión es nueva para la persona y su conexión no es lenta.
-  // También con "reducir movimiento": es una sola vez, breve y en una esquina.
+  // También con "reducir movimiento", a propósito: se reproduce sola una sola vez por
+  // versión (unos 8 s cruzando la parte inferior) y luego solo con el botón.
   // Con el botón se reproduce siempre: es una acción suya.
   const [automatica, setAutomatica] = useState(
     () => !animacionVista(userId) && !conexionLenta());
