@@ -36,7 +36,15 @@ export function mostrarApertura(): Promise<void> {
   const salir = 'cubic-bezier(.4,0,.2,1)';
 
   return new Promise((resolver) => {
-    const terminar = (ms: number) => setTimeout(() => { raiz.remove(); resolver(); }, ms);
+    let quitada = false;
+    const quitar = () => {
+      if (quitada) return;
+      quitada = true;
+      window.removeEventListener('keydown', saltar);
+      raiz.remove();
+      resolver();
+    };
+    const terminar = (ms: number) => setTimeout(quitar, ms);
 
     if (reducir) {
       raiz.animate([{ opacity: 1 }, { opacity: 0 }], {
@@ -49,14 +57,30 @@ export function mostrarApertura(): Promise<void> {
       return;
     }
 
-    raiz.animate([{ opacity: 1 }, { opacity: 0 }], {
+    const salida = raiz.animate([{ opacity: 1 }, { opacity: 0 }], {
       fill: 'forwards',
       delay: T.salida,
       duration: T.fin - T.salida,
       easing: salir,
     });
     // Desde aquí la app ya se puede tocar.
-    setTimeout(() => { raiz.style.pointerEvents = 'none'; }, T.salida);
-    terminar(T.fin);
+    const tocable = setTimeout(() => { raiz.style.pointerEvents = 'none'; }, T.salida);
+    const fin = terminar(T.fin);
+
+    // Un toque, clic o tecla la salta: se desvanece en 300 ms. Mientras tanto sigue
+    // recibiendo los toques, para que el que la salta no pulse lo que hay debajo.
+    let saltada = false;
+    function saltar(e: Event) {
+      if (saltada || quitada) return;
+      saltada = true;
+      e.preventDefault();
+      clearTimeout(tocable);
+      clearTimeout(fin);
+      salida.cancel();
+      raiz.animate([{ opacity: 1 }, { opacity: 0 }], { fill: 'forwards', duration: 300, easing: salir });
+      terminar(300);
+    }
+    raiz.addEventListener('pointerdown', saltar);
+    window.addEventListener('keydown', saltar);
   });
 }
