@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="55 -108 250 364" width="250" height="364" preserveAspectRatio="xMidYMid meet" style="overflow:visible" role="img" aria-label="Regalo navideño que se abre y muestra el logo" xmlns:c2pa="http://c2pa.org/manifest">
+<svg xmlns="http://www.w3.org/2000/svg" class="pq-regalo" viewBox="55 -108 250 364" width="250" height="364" preserveAspectRatio="xMidYMid meet" style="overflow:visible" role="img" aria-label="Regalo navideño que se abre y muestra el logo">
 <style>
 /* ===== Logo: entrada ===== */
 .bg{transform-box:fill-box;transform-origin:center;transform:scale(0);animation:pop .8s cubic-bezier(.34,1.56,.64,1) 1.70s forwards}
@@ -28,7 +28,7 @@
 /* ===== Destello final ===== */
 .shine{opacity:0;animation:shine 8s ease-in-out 6.55s infinite}
 @keyframes shine{0%{opacity:0;transform:translateX(-300px)}4%{opacity:.5}14%,100%{opacity:0;transform:translateX(320px)}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.bg{transform:none}.piece{fill-opacity:1;stroke-width:0}.shine{display:none}}
+@media (prefers-reduced-motion:reduce){.pq-regalo,.pq-regalo *{animation:none!important}.bg{transform:none}.piece{fill-opacity:1;stroke-width:0}.shine{display:none}}
 
 /* ===== Regalo ===== */
 .gift{transform-origin:0 0;animation:giftPop .7s cubic-bezier(.34,1.5,.64,1) .05s both}
