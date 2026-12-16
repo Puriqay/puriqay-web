@@ -34,7 +34,10 @@ const conexionLenta = () => {
 // Markus cruza de izquierda a derecha. Tanto en celular como en computadora su
 // alto nunca supera la mitad del alto de la pantalla (50dvh) sin recortar el video.
 // En celular queda centrado abajo y ocupa como máximo el 80 % del ancho, para que
-// Markus no sea más alto que en las animaciones anteriores y tape menos las tarjetas;
+// Markus no sea más alto que en las animaciones anteriores y tape menos las tarjetas.
+// Como así el cuadro ya no llega a los bordes de la pantalla, sus extremos se
+// desvanecen (mask-image) para que Markus se funda al entrar y salir en vez de
+// cortarse en una línea;
 // en escritorio (md:) arranca en el borde izquierdo de Inicio ("Próximas Jornadas")
 // y a la altura inferior de "Cerrar Sesión".
 const estilo = {
@@ -45,7 +48,7 @@ const estilo = {
 } as const;
 
 const posicionYTamano =
-  'fixed left-1/2 bottom-0 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-4 pantalla-baja:md:bottom-3 w-[min(80%,calc(50dvh*16/9))] md:w-[min(var(--ancho-inicio,100%),calc(50dvh*16/9))]';
+  'fixed left-1/2 bottom-0 -translate-x-1/2 md:left-auto md:translate-x-0 md:bottom-4 pantalla-baja:md:bottom-3 w-[min(80%,calc(50dvh*16/9))] max-md:[mask-image:linear-gradient(to_right,transparent,#000_12%,#000_88%,transparent)] md:w-[min(var(--ancho-inicio,100%),calc(50dvh*16/9))]';
 
 // El WebP se descarga una vez (el de 640×360 en pantallas chicas, el de 960×540
 // en las demás); cada repetición usa una URL blob nueva para que empiece desde el principio.
