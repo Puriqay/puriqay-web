@@ -1,4 +1,8 @@
-// Publica `main`: lo sincroniza con GitHub, lo sube y lo despliega a producción.
+// Despliegue manual de emergencia: publica `main` desde esta máquina. Lo normal es
+// fusionar un PR y dejar que `.github/workflows/deploy.yml` despliegue.
+//
+// Sincroniza `main` con GitHub, lo sube y lo despliega a producción. `main` está
+// protegida: el push directo solo funciona a quien tenga bypass (Repository admin).
 //
 //   npm run publicar
 //
@@ -10,12 +14,12 @@
 //   3. Si cambió `package-lock.json`, instala dependencias.
 //   4. Comprueba tipos y lint (`tsc -b`, `oxlint`).
 //   5. Sube los commits locales a `origin/main` (si los hay).
-//   6. Despliega con `scripts/deploy.mjs` (build con `.env` de producción + wrangler).
-//   7. Comprueba que app.puriqay.org sirve el build recién subido.
+//   6. Despliega con `scripts/deploy.mjs` (build con `.env` de producción + wrangler),
+//      que también comprueba que app.puriqay.org sirve el build recién subido.
 //
 // Requiere sesión de wrangler (`npx wrangler login`) y permiso de push al repo.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 
 const SITIO = 'https://app.puriqay.org';
 
@@ -83,19 +87,8 @@ if (locales > 0) {
 }
 const commit = git(['rev-parse', '--short', 'HEAD']);
 
-// 6. Desplegar.
+// 6. Desplegar (y verificar el sitio).
 paso(`Desplegando ${commit} a producción...`);
 run('node', ['scripts/deploy.mjs']);
 
-// 7. Verificar que el sitio sirve este build.
-const local = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+\.js/)?.[0];
-let servido = null;
-for (let intento = 0; intento < 5 && servido !== local; intento++) {
-  if (intento) await new Promise((r) => setTimeout(r, 3000));
-  const html = await fetch(`${SITIO}/?v=${Date.now()}`, { cache: 'no-store' }).then((r) => r.text()).catch(() => '');
-  servido = html.match(/assets\/index-[^"]+\.js/)?.[0] ?? null;
-}
-if (servido !== local) {
-  fail(`El despliegue terminó, pero ${SITIO} sirve ${servido ?? 'nada reconocible'} en vez de ${local}. Revísalo en Cloudflare.`);
-}
 paso(`Listo: ${commit} está en GitHub y en ${SITIO}.`);
