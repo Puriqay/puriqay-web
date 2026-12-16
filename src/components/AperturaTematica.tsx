@@ -4,10 +4,10 @@ import { todayInLima } from '../lib/dates';
 // primer cuadro, sin dejar ver el login un instante.
 import { mostrarApertura } from '../lib/aperturaTematica';
 
-// Último día (en Lima) de la apertura de Halloween + Canción Criolla. Pasada esta fecha
-// la app abre normal; para otra temporada, cambiar la fecha (o quitar el componente).
-const HASTA = '2026-11-01';
-const VISTA = 'pq-apertura-tematica';
+// Último día (en Lima) de la apertura navideña. Pasada esta fecha la app abre normal;
+// para otra temporada, cambiar la fecha (o quitar el componente).
+const HASTA = '2027-01-06';
+const VISTA = 'pq-apertura-navidad';
 // StrictMode (en `npm run dev`) corre el efecto dos veces: así no salen dos aperturas.
 let yaMostrada = false;
 
