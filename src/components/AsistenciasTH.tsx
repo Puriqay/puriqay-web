@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Search, Pencil, Check, X, Download, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { todayInLima } from '../lib/dates';
 import LoadError from './LoadError';
+import ConfirmDialog from './ConfirmDialog';
 import { descargarExcel, nombreArchivo } from '../lib/excel';
 import { BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import {
@@ -41,13 +42,18 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
   const [pagina, setPagina] = useState(1);
   const [seleccionId, setSeleccionId] = useState<string | null>(null);
 
+  const solicitudCarga = useRef(0);
+
   useEffect(() => {
     cargarJornadas();
   }, []);
 
   const cargarJornadas = async () => {
     const { data, error } = await supabase
-      .from('jornadas').select('id, name, date').order('date', { ascending: false }).limit(60);
+    .from('jornadas')
+    .select('id, name, date')
+    .lte('date', todayInLima())
+    .order('date', { ascending: false });
     if (error) { setJornadasError(error.message); return; }
     setJornadasError(null);
     const lista = (data || []) as JornadaOpt[];
@@ -58,21 +64,33 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
     if (inicial) setJornadaId(inicial.id);
   };
 
-  const cargar = useCallback(async (id: string) => {
-    setLoading(true);
-    setLoadError(null);
-    const res = await fetchAsistenciaJornada(id);
-    if (res.error) setLoadError(res.error.message);
-    else { setFilas(res.filas); setUltimaCarga(new Date()); }
-    setLoading(false);
-  }, []);
+const cargar = useCallback(async (id: string) => {
+  const solicitud = ++solicitudCarga.current;
+  setLoading(true);
+  setLoadError(null);
 
-  useEffect(() => {
-    if (!jornadaId) return;
-    setSeleccionId(null);
-    setPagina(1);
-    cargar(jornadaId);
-  }, [jornadaId, cargar]);
+  const res = await fetchAsistenciaJornada(id);
+
+  if (solicitud !== solicitudCarga.current) return;
+
+  if (res.error) {
+    setLoadError(res.error.message);
+  } else {
+    setFilas(res.filas);
+    setUltimaCarga(new Date());
+  }
+
+  setLoading(false);
+}, []);
+
+useEffect(() => {
+  if (!jornadaId) return;
+
+  setSeleccionId(null);
+  setFilas([]);
+  setPagina(1);
+  cargar(jornadaId);
+}, [jornadaId, cargar]);
 
   // Padrón de la jornada: quien confirmó preregistro o ya tiene un estado distinto de
   // pendiente. La lista de abajo sigue mostrando a todos (para poder buscar a cualquiera).
@@ -121,7 +139,6 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
           { titulo: 'Hora de llegada', ancho: 18 },
           { titulo: 'Estado', ancho: 24 },
           { titulo: 'Preregistro confirmado', ancho: 26 },
-          { titulo: 'Observaciones', ancho: 40 },
         ],
         filas: filasEnPadron.map(f => [
           nombreCompleto(f),
@@ -131,7 +148,6 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
           horaCorta(f.hora_llegada),
           ESTADO_INFO[f.estado].label,
           f.preregistro ? 'Sí' : 'No',
-          f.observaciones,
         ]),
       }]);
     } catch (e) {
@@ -294,13 +310,20 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
 export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerrar }: {
   jornadaId: string; fila: FilaAsistencia; puedeEditar: boolean; onGuardado: () => void; onCerrar: () => void;
 }) {
-  const [estado, setEstado] = useState<EstadoEditable>(esEditable(fila.estado) ? fila.estado : 'ASISTIO');
+  const [estado, setEstado] = useState<EstadoEditable | null>(
+  fila.estado === 'PENDIENTE'
+    ? null
+    : esEditable(fila.estado)
+      ? fila.estado
+      : null
+);
   const [hora, setHora] = useState(horaCorta(fila.hora_llegada));
   const [pre, setPre] = useState(fila.preregistro);
   const [obs, setObs] = useState(fila.observaciones ?? '');
   const [saving, setSaving] = useState(false);
   const [cambios, setCambios] = useState<CambioAsistencia[]>([]);
   const [histError, setHistError] = useState<string | null>(null);
+  const [confirmarFalta, setConfirmarFalta] = useState(false);
 
   useEffect(() => {
     let activo = true;
@@ -314,17 +337,46 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
 
   const conHora = estado === 'ASISTIO' || estado === 'TARDANZA';
 
-  const guardar = async () => {
-    setSaving(true);
-    const { error } = await guardarRevision({
-      jornadaId, voluntarioId: fila.voluntario_id, estado,
-      hora: conHora ? hora : null, preregistro: pre, observaciones: obs,
-    });
-    setSaving(false);
-    if (error) { toast.error('No se pudo guardar: ' + error.message); return; }
-    toast.success('Asistencia actualizada.');
-    onGuardado();
-  };
+  const esFalta =
+  estado === 'FALTA_JUSTIFICADA' || estado === 'FALTA_INJUSTIFICADA';
+
+const guardarCambios = async () => {
+  if (!estado) return;
+
+  setSaving(true);
+  const horaOriginal = fila.hora_llegada;
+  const horaOriginalCorta = horaOriginal?.slice(0, 5) ?? '';
+  const horaParaGuardar = hora === horaOriginalCorta ? horaOriginal : hora;
+
+  const { error } = await guardarRevision({
+    jornadaId,
+    voluntarioId: fila.voluntario_id,
+    estado,
+    hora: conHora ? horaParaGuardar : null,
+    preregistro: pre,
+    observaciones: obs,
+  });
+
+  setSaving(false);
+
+  if (error) {
+    toast.error('No se pudo guardar: ' + error.message);
+    return;
+  }
+
+  setConfirmarFalta(false);
+  toast.success('Asistencia actualizada.');
+  onGuardado();
+};
+
+const guardar = () => {
+  if (fila.hora_llegada && esFalta) {
+    setConfirmarFalta(true);
+    return;
+  }
+
+  void guardarCambios();
+};
 
   return (
     <section className="bg-white p-5 md:p-6 rounded-[20px] shadow-pq-card flex flex-col gap-5">
@@ -404,13 +456,32 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
         )}
       </div>
 
-      {puedeEditar && (
+            {puedeEditar && (
         <div className="flex flex-wrap justify-end gap-3">
           <BotonSecundario onClick={onCerrar}>Cancelar</BotonSecundario>
-          <BotonPrimario onClick={guardar} disabled={saving || (conHora && (!hora || !obs.trim()))}>
-            {saving ? 'Guardando...' : 'Guardar cambios'}
-          </BotonPrimario>
+          <BotonPrimario
+  onClick={guardar}
+  disabled={!estado || saving || (conHora && (!hora || !obs.trim()))}
+>
+  {saving ? 'Guardando...' : 'Guardar cambios'}
+</BotonPrimario>
         </div>
+      )}
+
+      {confirmarFalta && (
+        <ConfirmDialog
+          title="¿Registrar una falta?"
+          confirmLabel="Sí, quitar asistencia"
+          danger
+          busy={saving}
+          onCancel={() => setConfirmarFalta(false)}
+          onConfirm={guardarCambios}
+        >
+          <p>
+            Esta persona tiene una asistencia registrada. Si continúas, se quitará
+            esa asistencia y dejará de sumar horas.
+          </p>
+        </ConfirmDialog>
       )}
     </section>
   );

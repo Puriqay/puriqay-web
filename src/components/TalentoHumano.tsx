@@ -6,6 +6,7 @@ import AsistenciasTH from './AsistenciasTH';
 import VoluntariosTH from './VoluntariosTH';
 import IncidenciasTH from './IncidenciasTH';
 import NuevaIncidenciaModal from './NuevaIncidenciaModal';
+import toast from 'react-hot-toast';
 import MarkuEscribiendo from './MarkuEscribiendo';
 
 type Sub = 'asistencias' | 'incidencias';
@@ -21,10 +22,18 @@ export default function TalentoHumano({ puedeEditar, veDatosPersonales }: {
   const [pendientes, setPendientes] = useState(0);
 
   const contarPendientes = useCallback(async () => {
-    const { count } = await supabase
-      .from('incidencias').select('id', { count: 'exact', head: true }).eq('estado', 'PENDIENTE');
-    setPendientes(count ?? 0);
-  }, []);
+  const { count, error } = await supabase
+    .from('incidencias')
+    .select('id', { count: 'exact', head: true })
+    .eq('estado', 'PENDIENTE');
+
+  if (error) {
+    toast.error('No se pudo actualizar el contador de incidencias pendientes.');
+    return;
+  }
+
+  setPendientes(count ?? 0);
+}, []);
 
   useEffect(() => { contarPendientes(); }, [contarPendientes, version]);
 

@@ -57,21 +57,17 @@ export default function IncidenciasTH({ version, puedeGestionar, onCambio }: {
       await descargarExcel(nombreArchivo('incidencias'), [{
         nombre: 'Incidencias',
         columnas: [
-          { titulo: 'Fecha', ancho: 22 },
-          { titulo: 'Voluntario', ancho: 28 },
-          { titulo: 'Tipo', ancho: 24 },
-          { titulo: 'Severidad', ancho: 18 },
-          { titulo: 'Estado', ancho: 18 },
-          { titulo: 'Detalle', ancho: 44 },
-        ],
-        filas: items.map(i => [
-          fechaHora(i.ocurrio_en),
-          nombreDe(nombres[i.volunteer_id]),
-          TIPOS_INCIDENCIA[i.tipo],
-          SEVERIDADES[i.severidad],
-          ESTADOS_INCIDENCIA[i.estado],
-          i.detalle,
-        ]),
+  { titulo: 'Fecha', ancho: 22 },
+  { titulo: 'Voluntario', ancho: 28 },
+  { titulo: 'Severidad', ancho: 18 },
+  { titulo: 'Estado', ancho: 18 },
+],
+filas: items.map(i => [
+  fechaHora(i.ocurrio_en),
+  nombreDe(nombres[i.volunteer_id]),
+  SEVERIDADES[i.severidad],
+  ESTADOS_INCIDENCIA[i.estado],
+]),
       }]);
     } catch (e) {
       toast.error('No se pudo generar el Excel: ' + (e instanceof Error ? e.message : String(e)));

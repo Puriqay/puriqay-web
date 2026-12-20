@@ -487,7 +487,7 @@ export default function Dashboard() {
 
           {!detalle && activeTab === 'talento_humano' && (
             <div className="max-w-6xl mx-auto">
-              <TalentoHumano puedeEditar={p.editaAsistenciaTH} veDatosPersonales={p.veDatosPersonales} />
+              <TalentoHumano puedeEditar={p.gestionaAsistencias} veDatosPersonales={p.veDatosPersonales} />
             </div>
           )}
 
