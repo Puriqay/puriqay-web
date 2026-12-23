@@ -8,7 +8,7 @@ import { descargarExcel, nombreArchivo } from '../lib/excel';
 import { BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import {
   TIPOS_INCIDENCIA, SEVERIDADES, SEVERIDAD_CHIP, ESTADOS_INCIDENCIA, ESTADO_INCIDENCIA_CHIP, ACCION_BITACORA,
-  fetchIncidencias, fetchBitacora, nombreCompleto, iniciales, fechaHora,
+  fetchIncidencias, fetchBitacora, nombreCompleto, iniciales, fechaHora, sinTildes,
   type Incidencia, type EstadoIncidencia, type EntradaBitacora,
 } from '../lib/talentoHumano.ts';
 
@@ -44,10 +44,10 @@ export default function IncidenciasTH({ version, puedeGestionar, onCambio }: {
   useEffect(() => { cargar(); }, [cargar, version]);
 
   const filtradas = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+    const q = sinTildes(busqueda.trim());
     if (!q) return items;
     return items.filter(i =>
-      nombreDe(nombres[i.volunteer_id]).toLowerCase().includes(q) || TIPOS_INCIDENCIA[i.tipo].toLowerCase().includes(q));
+      sinTildes(nombreDe(nombres[i.volunteer_id])).includes(q) || sinTildes(TIPOS_INCIDENCIA[i.tipo]).includes(q));
   }, [items, nombres, busqueda]);
 
   const seleccion = items.find(i => i.id === seleccionId) ?? null;

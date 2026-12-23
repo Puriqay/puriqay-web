@@ -8,8 +8,8 @@ import ConfirmDialog from './ConfirmDialog';
 import { descargarExcel, nombreArchivo } from '../lib/excel';
 import { BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import {
-  ESTADO_INFO, ESTADOS_EDITABLES, nombreCompleto, iniciales, horaCorta, fechaHora,
-  fetchAsistenciaJornada, guardarRevision, fetchHistorialAsistencia, describirCambio,
+  ESTADO_INFO, ESTADOS_EDITABLES, nombreCompleto, iniciales, horaCorta, fechaHora, sinTildes,
+  fetchAsistenciaJornada, guardarRevision, quitarAsistencia, PIDE_CONFIRMAR, fetchHistorialAsistencia, describirCambio,
   type EstadoAsistencia, type EstadoEditable, type FilaAsistencia, type CambioAsistencia,
 } from '../lib/talentoHumano.ts';
 
@@ -23,8 +23,7 @@ const esEditable = (e: EstadoAsistencia): e is EstadoEditable => e !== 'PENDIENT
 const rolTexto = (f: FilaAsistencia) =>
   f.rol === 'VOLUNTARIO' ? 'Voluntario externo' : [f.rol, f.area_voluntario].filter(Boolean).join(' · ');
 
-const fechaJornada = (fecha: string) => new Date(fecha + 'T12:00:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short' });
-
+const fechaJornada = (fecha: string) => new Date(fecha + 'T12:00:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean }) {
   const [jornadas, setJornadas] = useState<JornadaOpt[]>([]);
@@ -43,6 +42,12 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
   const [seleccionId, setSeleccionId] = useState<string | null>(null);
 
   const solicitudCarga = useRef(0);
+
+  // El panel se abre debajo de la lista: al elegir a alguien se lleva la vista hasta él.
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (seleccionId) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [seleccionId]);
 
   useEffect(() => {
     cargarJornadas();
@@ -109,14 +114,14 @@ useEffect(() => {
   const pct = (n: number) => (total ? `${((n / total) * 100).toFixed(1)}%` : '0%');
 
   const filtradas = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+    const q = sinTildes(busqueda.trim());
     return filas.filter(f => {
       if (filtroEstado !== 'TODOS' && f.estado !== filtroEstado) return false;
       if (filtroPre === 'SI' && !f.preregistro) return false;
       if (filtroPre === 'NO' && f.preregistro) return false;
       if (!q) return true;
-      return nombreCompleto(f).toLowerCase().includes(q)
-        || (f.correo ?? '').toLowerCase().includes(q)
+      return sinTildes(nombreCompleto(f)).includes(q)
+        || sinTildes(f.correo ?? '').includes(q)
         || (f.dni ?? '').includes(q);
     });
   }, [filas, busqueda, filtroEstado, filtroPre]);
@@ -288,9 +293,10 @@ useEffect(() => {
         </section>
 
         {/* PANEL DE EDICIÓN */}
+        <div ref={panel} className="scroll-mt-24 md:scroll-mt-4">
         {seleccion ? (
           <PanelEdicion
-            key={`${seleccion.voluntario_id}-${seleccion.actualizado_en ?? ''}`}
+            key={`${seleccion.voluntario_id}-${seleccion.actualizado_en ?? ''}-${seleccion.estado}-${seleccion.hora_llegada ?? ''}`}
             jornadaId={jornadaId}
             fila={seleccion}
             puedeEditar={puedeEditar}
@@ -302,6 +308,7 @@ useEffect(() => {
             <p className="text-pq-ink-muted">Elige a una persona de la lista para ver su detalle{puedeEditar ? ' y corregir su asistencia' : ''}.</p>
           </section>
         )}
+        </div>
       </div>
     </div>
   );
@@ -310,13 +317,7 @@ useEffect(() => {
 export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerrar }: {
   jornadaId: string; fila: FilaAsistencia; puedeEditar: boolean; onGuardado: () => void; onCerrar: () => void;
 }) {
-  const [estado, setEstado] = useState<EstadoEditable | null>(
-  fila.estado === 'PENDIENTE'
-    ? null
-    : esEditable(fila.estado)
-      ? fila.estado
-      : null
-);
+  const [estado, setEstado] = useState<EstadoEditable | null>(esEditable(fila.estado) ? fila.estado : null);
   const [hora, setHora] = useState(horaCorta(fila.hora_llegada));
   const [pre, setPre] = useState(fila.preregistro);
   const [obs, setObs] = useState(fila.observaciones ?? '');
@@ -324,6 +325,7 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
   const [cambios, setCambios] = useState<CambioAsistencia[]>([]);
   const [histError, setHistError] = useState<string | null>(null);
   const [confirmarFalta, setConfirmarFalta] = useState(false);
+  const [confirmarQuitar, setConfirmarQuitar] = useState(false);
 
   useEffect(() => {
     let activo = true;
@@ -337,46 +339,48 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
 
   const conHora = estado === 'ASISTIO' || estado === 'TARDANZA';
 
-  const esFalta =
-  estado === 'FALTA_JUSTIFICADA' || estado === 'FALTA_INJUSTIFICADA';
+  const esFalta = estado === 'FALTA_JUSTIFICADA' || estado === 'FALTA_INJUSTIFICADA';
+  // Si la persona no tocó la hora se manda la original, con segundos: así un QR sigue siendo QR.
+  const horaCambio = hora !== horaCorta(fila.hora_llegada);
+  // La base exige nota cuando la asistencia se crea a mano o cambia su hora.
+  const notaObligatoria = conHora && (!fila.hora_llegada || horaCambio);
 
-const guardarCambios = async () => {
-  if (!estado) return;
+  const guardarCambios = async (quitar: boolean) => {
+    if (!estado) return;
+    setSaving(true);
+    const { error } = await guardarRevision({
+      jornadaId,
+      voluntarioId: fila.voluntario_id,
+      estado,
+      hora: conHora ? (horaCambio ? hora : fila.hora_llegada) : null,
+      preregistro: pre,
+      observaciones: obs,
+      quitarAsistencia: quitar,
+    });
+    setSaving(false);
 
-  setSaving(true);
-  const horaOriginal = fila.hora_llegada;
-  const horaOriginalCorta = horaOriginal?.slice(0, 5) ?? '';
-  const horaParaGuardar = hora === horaOriginalCorta ? horaOriginal : hora;
+    // La persona escaneó su QR después de cargar la lista: se pide confirmar igual.
+    if (error?.code === PIDE_CONFIRMAR) { setConfirmarFalta(true); return; }
+    if (error) { toast.error('No se pudo guardar: ' + error.message); return; }
+    setConfirmarFalta(false);
+    toast.success('Asistencia actualizada.');
+    onGuardado();
+  };
 
-  const { error } = await guardarRevision({
-    jornadaId,
-    voluntarioId: fila.voluntario_id,
-    estado,
-    hora: conHora ? horaParaGuardar : null,
-    preregistro: pre,
-    observaciones: obs,
-  });
+  const guardar = () => {
+    if (fila.hora_llegada && esFalta) setConfirmarFalta(true);
+    else void guardarCambios(false);
+  };
 
-  setSaving(false);
-
-  if (error) {
-    toast.error('No se pudo guardar: ' + error.message);
-    return;
-  }
-
-  setConfirmarFalta(false);
-  toast.success('Asistencia actualizada.');
-  onGuardado();
-};
-
-const guardar = () => {
-  if (fila.hora_llegada && esFalta) {
-    setConfirmarFalta(true);
-    return;
-  }
-
-  void guardarCambios();
-};
+  const quitar = async () => {
+    setSaving(true);
+    const { error } = await quitarAsistencia(jornadaId, fila.voluntario_id);
+    setSaving(false);
+    setConfirmarQuitar(false);
+    if (error) toast.error('No se pudo quitar la asistencia: ' + error.message);
+    else toast.success(`Se quitó la asistencia de ${nombreCompleto(fila)}.`);
+    onGuardado();
+  };
 
   return (
     <section className="bg-white p-5 md:p-6 rounded-[20px] shadow-pq-card flex flex-col gap-5">
@@ -428,9 +432,14 @@ const guardar = () => {
       </div>
 
       <div>
-        <label htmlFor="th-obs" className={labelClass}>Observaciones de Talento Humano</label>
+        <label htmlFor="th-obs" className={labelClass}>
+          Observaciones de Talento Humano{notaObligatoria && <span className="text-pq-error"> *</span>}
+        </label>
         <textarea id="th-obs" rows={3} value={obs} onChange={e => setObs(e.target.value)} disabled={!puedeEditar}
           placeholder="Anota acuerdos, motivos o lo que haya que recordar..." className={inputClass} />
+        {puedeEditar && notaObligatoria && (
+          <p className="text-xs text-pq-ink-muted mt-1.5">Obligatorias al registrar una asistencia a mano o cambiar su hora: explica por qué.</p>
+        )}
       </div>
 
       <div>
@@ -456,16 +465,33 @@ const guardar = () => {
         )}
       </div>
 
-            {puedeEditar && (
+      {puedeEditar && (
         <div className="flex flex-wrap justify-end gap-3">
+          {fila.hora_llegada && (
+            <button type="button" onClick={() => setConfirmarQuitar(true)} disabled={saving}
+              className="min-h-12 px-5 py-3 sm:mr-auto rounded-xl border-[1.5px] border-pq-error text-pq-error font-semibold hover:bg-pq-error-50 transition-colors disabled:opacity-60">
+              Quitar asistencia
+            </button>
+          )}
           <BotonSecundario onClick={onCerrar}>Cancelar</BotonSecundario>
-          <BotonPrimario
-  onClick={guardar}
-  disabled={!estado || saving || (conHora && (!hora || !obs.trim()))}
->
-  {saving ? 'Guardando...' : 'Guardar cambios'}
-</BotonPrimario>
+          <BotonPrimario onClick={guardar} disabled={!estado || saving || (conHora && !hora) || (notaObligatoria && !obs.trim())}>
+            {saving ? 'Guardando...' : 'Guardar cambios'}
+          </BotonPrimario>
         </div>
+      )}
+
+      {confirmarQuitar && (
+        <ConfirmDialog
+          title="¿Quitar la asistencia?"
+          confirmLabel="Sí, quitar asistencia"
+          danger
+          busy={saving}
+          onCancel={() => setConfirmarQuitar(false)}
+          onConfirm={quitar}
+        >
+          <p>{nombreCompleto(fila)} dejará de figurar como asistente y no sumará las horas de esta jornada.</p>
+          <p>Si no se inscribió, quedará pendiente, sin falta. Si confirmó que asistiría y la jornada ya terminó, figurará como falta injustificada.</p>
+        </ConfirmDialog>
       )}
 
       {confirmarFalta && (
@@ -475,7 +501,7 @@ const guardar = () => {
           danger
           busy={saving}
           onCancel={() => setConfirmarFalta(false)}
-          onConfirm={guardarCambios}
+          onConfirm={() => guardarCambios(true)}
         >
           <p>
             Esta persona tiene una asistencia registrada. Si continúas, se quitará

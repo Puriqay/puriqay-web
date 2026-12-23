@@ -235,7 +235,7 @@ export default function Dashboard() {
   const verDetalle = (id: string) => navigate(rutaDe(activeTab, id));
 
   // `compacto`: menú de escritorio contraído (solo iconos).
-  const SidebarItem = ({ id, label, icon: Icon, compacto, nuevo }: any) => {
+  const SidebarItem = ({ id, label, icon: Icon, compacto }: any) => {
     const isActive = activeTab === id;
     return (
       <button
@@ -250,9 +250,6 @@ export default function Dashboard() {
       >
         <Icon size={22} className={`min-w-[22px] ${isActive ? 'text-white' : 'text-pq-teal-dark/70'}`} />
         {!compacto && <span className="ml-3 truncate text-left">{label}</span>}
-        {!compacto && nuevo && (
-          <span className="ml-auto shrink-0 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-pq-marku-50 text-pq-marku-ink">Nuevo</span>
-        )}
       </button>
     );
   };

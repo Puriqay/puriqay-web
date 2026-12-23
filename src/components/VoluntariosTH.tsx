@@ -5,17 +5,20 @@ import LoadError from './LoadError';
 import { BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import { descargarExcel, nombreArchivo } from '../lib/excel';
 import {
-  ESTADO_INFO, nombreCompleto, iniciales, horaCorta,
+  ESTADO_INFO, nombreCompleto, iniciales, horaCorta, sinTildes,
   fetchResumenVoluntarios, type ResumenVoluntario, type EstadoAsistencia,
 } from '../lib/talentoHumano.ts';
 
 const POR_PAGINA = 8;
 const btnPagina = 'min-h-10 px-4 rounded-xl border-[1.5px] border-pq-border bg-white text-sm font-semibold text-pq-teal-deep disabled:opacity-40';
 
+const esFalta = (e: EstadoAsistencia) => e === 'FALTA_JUSTIFICADA' || e === 'FALTA_INJUSTIFICADA';
+
 function resumir(v: ResumenVoluntario) {
   const n = (e: EstadoAsistencia) => v.jornadas.filter(j => j.estado === e).length;
   const asistidas = n('ASISTIO') + n('TARDANZA');
-  const faltas = n('FALTA_JUSTIFICADA') + n('FALTA_INJUSTIFICADA');
+  // Avisar que no irá cuenta como falta, pero recién cuando la jornada terminó.
+  const faltas = v.jornadas.filter(j => j.terminada && esFalta(j.estado)).length;
   const cerradas = asistidas + faltas; // las pendientes no cuentan
   const porcentaje = cerradas ? Math.round((asistidas / cerradas) * 100) : 0;
   return {
@@ -42,10 +45,10 @@ export default function VoluntariosTH() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
-  const q = busqueda.trim().toLowerCase();
+  const q = sinTildes(busqueda.trim());
   const filtrados = lista.filter(v =>
-    nombreCompleto(v).toLowerCase().includes(q)
-    || (v.correo ?? '').toLowerCase().includes(q)
+    sinTildes(nombreCompleto(v)).includes(q)
+    || sinTildes(v.correo ?? '').includes(q)
     || (v.dni ?? '').includes(q));
   const paginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   const pag = Math.min(pagina, paginas);
@@ -183,6 +186,7 @@ function PanelResumen({ voluntario, onCerrar }: { voluntario: ResumenVoluntario;
                   <span>
                     {new Date(j.date + 'T12:00:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: 'numeric' })}
                     {j.hora_llegada && ` · ${horaCorta(j.hora_llegada)} hrs`}
+                    {!j.terminada && esFalta(j.estado) && ' · aún no cuenta'}
                   </span>
                   <span className={`px-2.5 py-0.5 rounded-full font-semibold ${ESTADO_INFO[j.estado].chip}`}>{ESTADO_INFO[j.estado].label}</span>
                 </span>

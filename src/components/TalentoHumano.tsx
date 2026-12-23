@@ -47,8 +47,9 @@ export default function TalentoHumano({ puedeEditar, veDatosPersonales }: {
       vista === id ? 'bg-pq-teal text-white' : 'text-pq-teal-deep hover:bg-pq-cream'
     }`;
 
+  // pb-20: espacio para que el botón del ojo (fijo abajo a la derecha) no tape los botones.
   return (
-    <div className="flex flex-col gap-6 md:gap-7">
+    <div className="flex flex-col gap-6 md:gap-7 pb-20">
       <EncabezadoPagina
         titulo="Talento Humano"
         descripcion="Control de asistencias por jornada, seguimiento de voluntarios e incidencias."

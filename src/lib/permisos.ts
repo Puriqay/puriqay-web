@@ -41,8 +41,8 @@ export function permisos({ role, area, is_active }: Perfil) {
     gestionaJornadas,
     // Ver quién respondió a cada jornada y con qué motivo falta (en la base: ve_motivos()).
     veInscritos: cargo(INTERNO, [AREAS.GERENCIA, AREAS.TI, AREAS.GESTION_HUMANA]),
-    // Módulo "Asistencia manual": marcar a mano (hoy o antes) y quitar asistencias
-    // (en la base: gestiona_asistencias() y marcar_asistencia_manual). El escáner QR
+    // Corregir, marcar a mano (hoy o antes) y quitar asistencias en Talento Humano
+    // (en la base: gestiona_asistencias()). El escáner QR
     // de la jornada de hoy sigue siendo de todo el equipo interno (esInterno).
     gestionaAsistencias: esSuperadmin || cargo(INTERNO, [AREAS.GESTION_HUMANA]),
     // Archivar, restaurar y borrar lugares (en la base: borra_lugares()). Editar
@@ -50,6 +50,7 @@ export function permisos({ role, area, is_active }: Perfil) {
     archivaLugares: esSuperadmin || cargo(ADMIN, [AREAS.PROYECTOS]),
     supervisaMarketing,
     veMarketing: supervisaMarketing || cargo(INTERNO, [AREAS.COMUNICACION]),
+    // Ver Talento Humano y gestionar incidencias (en la base: ve_motivos()).
     veTalentoHumano: cargo(INTERNO, [AREAS.GERENCIA, AREAS.TI, AREAS.GESTION_HUMANA]),
   };
 }

@@ -58,6 +58,9 @@ export const nombreCompleto = (p: { nombre?: string | null; apellido?: string | 
 export const iniciales = (p: { nombre?: string | null; apellido?: string | null }) =>
   [p.nombre, p.apellido].map(s => s?.trim()[0] ?? '').join('').toUpperCase() || '?';
 
+// Para buscar por nombre sin que importen tildes ni mayúsculas ("maria" encuentra "María").
+export const sinTildes = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 export const horaCorta = (h: string | null) => (h ? h.slice(0, 5) : '');
 
 // Fecha y hora en Lima, sin depender de la zona del navegador.
@@ -71,15 +74,23 @@ export async function fetchAsistenciaJornada(jornadaId: string) {
   return { filas: (data || []) as FilaAsistencia[], error };
 }
 
+// Código con el que la base avisa que la falta borraría una asistencia y falta confirmarlo.
+export const PIDE_CONFIRMAR = 'TH001';
+
 export function guardarRevision(a: {
   jornadaId: string; voluntarioId: string; estado: EstadoEditable;
-  hora: string | null; preregistro: boolean; observaciones: string;
+  hora: string | null; preregistro: boolean; observaciones: string; quitarAsistencia: boolean;
 }) {
   return supabase.rpc('guardar_revision_asistencia', {
     p_jornada: a.jornadaId, p_voluntario: a.voluntarioId, p_estado: a.estado,
     p_hora: a.hora, p_preregistro: a.preregistro, p_observaciones: a.observaciones,
+    p_quitar_asistencia: a.quitarAsistencia,
   });
 }
+
+// Quita una asistencia marcada por error; la persona vuelve al estado de su inscripción.
+export const quitarAsistencia = (jornadaId: string, voluntarioId: string) =>
+  supabase.rpc('quitar_asistencia', { p_jornada: jornadaId, p_voluntario: voluntarioId });
 
 export async function fetchHistorialAsistencia(jornadaId: string, voluntarioId: string) {
   const { data, error } = await supabase
@@ -196,6 +207,7 @@ export type ResumenVoluntario = {
   jornadas: {
     id: string; name: string; date: string;
     estado: EstadoAsistencia; hora_llegada: string | null;
+    terminada: boolean; // las faltas cuentan recién cuando la jornada terminó
   }[];
 };
 
