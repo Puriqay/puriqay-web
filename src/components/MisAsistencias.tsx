@@ -10,7 +10,7 @@ const POR_PAGINA = 10;
 const ESTILO_ESTADO: Record<EstadoAsistencia, { clase: string; Icono: typeof CircleCheck }> = {
   'Asistió': { clase: 'bg-pq-teal-50 text-pq-teal-deep', Icono: CircleCheck },
   'Faltó': { clase: 'bg-pq-marku-50 text-pq-marku-ink', Icono: CircleX },
-  'Justificó': { clase: 'bg-pq-cream border border-pq-cream-dark text-pq-ink-muted', Icono: FileText },
+  'Justificado': { clase: 'bg-pq-cream border border-pq-cream-dark text-pq-ink-muted', Icono: FileText },
 };
 
 export function EstadoChip({ estado }: { estado: EstadoAsistencia }) {

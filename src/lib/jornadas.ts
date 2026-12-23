@@ -56,7 +56,7 @@ export const haceDias = (date: string, hoy = todayInLima()) => {
   return `Hace ${dias} días`;
 };
 
-export type EstadoAsistencia = 'Asistió' | 'Faltó' | 'Justificó';
+export type EstadoAsistencia = 'Asistió' | 'Faltó' | 'Justificado';
 
 export type EntradaHistorial = {
   jornada: { id: string; name: string; date: string; valid_hours: number; location_id: string | null };
@@ -65,9 +65,11 @@ export type EntradaHistorial = {
 };
 
 // Historial de una persona, armado con lo que ella misma puede leer:
-//   Asistió   = tiene asistencia registrada (cuenta sus horas válidas).
-//   Faltó     = dijo ASISTIRÁ, la jornada ya pasó y no tiene asistencia.
-//   Justificó = dijo NO ASISTIRÁ a una jornada que ya pasó.
+//   Asistió     = tiene asistencia registrada (cuenta sus horas válidas).
+//   Faltó       = dijo ASISTIRÁ, la jornada ya pasó y no tiene asistencia.
+//   Justificado = dijo NO ASISTIRÁ a una jornada que ya pasó.
+// Si Talento Humano revisó la falta, manda su decisión (justificada o no) sobre lo que
+// la persona respondió. mis_faltas_revisadas() da solo las propias y sin observaciones.
 // Se filtra por volunteer_id aunque RLS ya lo limite: el equipo interno puede leer
 // asistencias e inscripciones de otras personas.
 //
@@ -78,13 +80,14 @@ const JORNADA_HISTORIAL = 'jornadas(id, name, date, valid_hours, location_id)';
 
 export async function fetchHistorial(userId: string) {
   const hoy = todayInLima();
-  const [asis, insc, lug] = await Promise.all([
+  const [asis, insc, lug, rev] = await Promise.all([
     supabase.from('asistencias').select(`jornada_id, ${JORNADA_HISTORIAL}`).eq('volunteer_id', userId),
     supabase.from('inscripciones').select(`jornada_id, status, ${JORNADA_HISTORIAL}`).eq('volunteer_id', userId),
     fetchLugaresPublicos(),
+    supabase.rpc('mis_faltas_revisadas'),
   ]);
   const { lugares } = lug;
-  const error = asis.error || insc.error || lug.error;
+  const error = asis.error || insc.error || lug.error || rev.error;
   if (error) return { entradas: [] as EntradaHistorial[], lugares, error };
 
   type JornadaHistorial = EntradaHistorial['jornada'];
@@ -100,12 +103,24 @@ export async function fetchHistorial(userId: string) {
     if (i.jornadas) porId[i.jornada_id] = i.jornadas as unknown as JornadaHistorial;
   });
 
+  const revision: Record<string, string> = {};
+  ((rev.data || []) as { jornada_id: string; estado: string }[]).forEach(r => { revision[r.jornada_id] = r.estado; });
+  // Faltas revisadas de jornadas a las que no respondió: falta traer la jornada.
+  const sinJornada = Object.keys(revision).filter(id => !porId[id]);
+  if (sinJornada.length > 0) {
+    const jor = await supabase.from('jornadas').select('id, name, date, valid_hours, location_id').in('id', sinJornada);
+    if (jor.error) return { entradas: [] as EntradaHistorial[], lugares, error: jor.error };
+    (jor.data as JornadaHistorial[]).forEach(j => { porId[j.id] = j; });
+  }
+
   const entradas: EntradaHistorial[] = [];
   Object.values(porId).forEach(j => {
     let estado: EstadoAsistencia | null = null;
     if (asistio.has(j.id)) estado = 'Asistió';
-    else if (j.date < hoy && respuesta[j.id] === 'ASISTIRÁ') estado = 'Faltó';
-    else if (j.date < hoy && respuesta[j.id] === 'NO ASISTIRÁ') estado = 'Justificó';
+    else if (j.date >= hoy) return;
+    else if (revision[j.id]) estado = revision[j.id] === 'FALTA_JUSTIFICADA' ? 'Justificado' : 'Faltó';
+    else if (respuesta[j.id] === 'ASISTIRÁ') estado = 'Faltó';
+    else if (respuesta[j.id] === 'NO ASISTIRÁ') estado = 'Justificado';
     if (estado) entradas.push({ jornada: j, lugar: lugares[j.location_id ?? ''] || null, estado });
   });
   entradas.sort((a, b) => b.jornada.date.localeCompare(a.jornada.date));
