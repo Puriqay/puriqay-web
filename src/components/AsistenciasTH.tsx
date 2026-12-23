@@ -9,9 +9,10 @@ import { descargarExcel, nombreArchivo } from '../lib/excel';
 import { BotonPrimario, BotonSecundario, inputClass, labelClass } from './JornadaUI';
 import {
   ESTADO_INFO, ESTADOS_EDITABLES, nombreCompleto, iniciales, horaCorta, fechaHora, sinTildes,
-  fetchAsistenciaJornada, guardarRevision, quitarAsistencia, PIDE_CONFIRMAR, fetchHistorialAsistencia, describirCambio,
+  fetchAsistenciaJornada, guardarRevision, quitarAsistencia, quitarFalta, describirRegistro, PIDE_CONFIRMAR, fetchHistorialAsistencia, describirCambio,
   type EstadoAsistencia, type EstadoEditable, type FilaAsistencia, type CambioAsistencia,
 } from '../lib/talentoHumano.ts';
+import type { Nombre } from '../lib/permisos';
 
 type JornadaOpt = { id: string; name: string; date: string };
 
@@ -31,6 +32,7 @@ export default function AsistenciasTH({ puedeEditar }: { puedeEditar: boolean })
   const [jornadasError, setJornadasError] = useState<string | null>(null);
 
   const [filas, setFilas] = useState<FilaAsistencia[]>([]);
+  const [nombres, setNombres] = useState<Record<string, Nombre>>({});
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [ultimaCarga, setUltimaCarga] = useState<Date | null>(null);
@@ -82,6 +84,7 @@ const cargar = useCallback(async (id: string) => {
     setLoadError(res.error.message);
   } else {
     setFilas(res.filas);
+    setNombres(res.nombres);
     setUltimaCarga(new Date());
   }
 
@@ -270,7 +273,7 @@ useEffect(() => {
                     </span>
                     <span className={`${chip} ${f.hora_llegada ? 'bg-pq-teal-50 text-pq-teal-deep' : 'bg-pq-cream text-pq-ink-muted'}`}>
                       {f.hora_llegada
-                        ? <><Check size={14} aria-hidden="true" /> {horaCorta(f.hora_llegada)} hrs</>
+                        ? <><Check size={14} aria-hidden="true" /> {horaCorta(f.hora_llegada)} hrs{f.metodo && ` · ${f.metodo === 'QR' ? 'QR' : 'Manual'}`}</>
                         : <><X size={14} aria-hidden="true" /> No registró</>}
                     </span>
                     <span className={`${chip} ${info.chip}`}>{info.label}</span>
@@ -296,9 +299,10 @@ useEffect(() => {
         <div ref={panel} className="scroll-mt-24 md:scroll-mt-4">
         {seleccion ? (
           <PanelEdicion
-            key={`${seleccion.voluntario_id}-${seleccion.actualizado_en ?? ''}-${seleccion.estado}-${seleccion.hora_llegada ?? ''}`}
+            key={`${seleccion.voluntario_id}-${seleccion.actualizado_en ?? ''}-${seleccion.estado}-${seleccion.hora_llegada ?? ''}-${seleccion.revisado}`}
             jornadaId={jornadaId}
             fila={seleccion}
+            nombres={nombres}
             puedeEditar={puedeEditar}
             onGuardado={() => cargar(jornadaId)}
             onCerrar={() => setSeleccionId(null)}
@@ -314,8 +318,8 @@ useEffect(() => {
   );
 }
 
-export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerrar }: {
-  jornadaId: string; fila: FilaAsistencia; puedeEditar: boolean; onGuardado: () => void; onCerrar: () => void;
+export function PanelEdicion({ jornadaId, fila, nombres, puedeEditar, onGuardado, onCerrar }: {
+  jornadaId: string; fila: FilaAsistencia; nombres: Record<string, Nombre>; puedeEditar: boolean; onGuardado: () => void; onCerrar: () => void;
 }) {
   const [estado, setEstado] = useState<EstadoEditable | null>(esEditable(fila.estado) ? fila.estado : null);
   const [hora, setHora] = useState(horaCorta(fila.hora_llegada));
@@ -344,6 +348,10 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
   const horaCambio = hora !== horaCorta(fila.hora_llegada);
   // La base exige nota cuando la asistencia se crea a mano o cambia su hora.
   const notaObligatoria = conHora && (!fila.hora_llegada || horaCambio);
+
+  // Solo se deshace la falta que guardó Talento Humano, no la que calcula la base.
+  const faltaGuardada = fila.revisado && !fila.hora_llegada;
+  const registro = describirRegistro(fila, nombres);
 
   const guardarCambios = async (quitar: boolean) => {
     if (!estado) return;
@@ -374,11 +382,12 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
 
   const quitar = async () => {
     setSaving(true);
-    const { error } = await quitarAsistencia(jornadaId, fila.voluntario_id);
+    const { error } = await (faltaGuardada ? quitarFalta : quitarAsistencia)(jornadaId, fila.voluntario_id);
     setSaving(false);
     setConfirmarQuitar(false);
-    if (error) toast.error('No se pudo quitar la asistencia: ' + error.message);
-    else toast.success(`Se quitó la asistencia de ${nombreCompleto(fila)}.`);
+    const que = faltaGuardada ? 'la falta' : 'la asistencia';
+    if (error) toast.error(`No se pudo quitar ${que}: ` + error.message);
+    else toast.success(`Se quitó ${que} de ${nombreCompleto(fila)}.`);
     onGuardado();
   };
 
@@ -418,6 +427,7 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
         <input id="th-hora" type="time" value={conHora ? hora : ''} onChange={e => setHora(e.target.value)}
           disabled={!puedeEditar || !conHora} className={inputClass} />
         {!conHora && <p className="text-xs text-pq-ink-muted mt-1.5">Una falta no lleva hora de llegada.</p>}
+        {registro.map(linea => <p key={linea} className="text-xs text-pq-ink-muted mt-1.5">{linea}</p>)}
       </div>
 
       <div className="flex items-center justify-between gap-3 bg-pq-cream rounded-xl p-3">
@@ -467,10 +477,10 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
 
       {puedeEditar && (
         <div className="flex flex-wrap justify-end gap-3">
-          {fila.hora_llegada && (
+          {(fila.hora_llegada || faltaGuardada) && (
             <button type="button" onClick={() => setConfirmarQuitar(true)} disabled={saving}
               className="min-h-12 px-5 py-3 sm:mr-auto rounded-xl border-[1.5px] border-pq-error text-pq-error font-semibold hover:bg-pq-error-50 transition-colors disabled:opacity-60">
-              Quitar asistencia
+              {faltaGuardada ? 'Quitar falta' : 'Quitar asistencia'}
             </button>
           )}
           <BotonSecundario onClick={onCerrar}>Cancelar</BotonSecundario>
@@ -482,15 +492,20 @@ export function PanelEdicion({ jornadaId, fila, puedeEditar, onGuardado, onCerra
 
       {confirmarQuitar && (
         <ConfirmDialog
-          title="¿Quitar la asistencia?"
-          confirmLabel="Sí, quitar asistencia"
+          title={faltaGuardada ? '¿Quitar la falta?' : '¿Quitar la asistencia?'}
+          confirmLabel={faltaGuardada ? 'Sí, quitar falta' : 'Sí, quitar asistencia'}
           danger
           busy={saving}
           onCancel={() => setConfirmarQuitar(false)}
           onConfirm={quitar}
         >
-          <p>{nombreCompleto(fila)} dejará de figurar como asistente y no sumará las horas de esta jornada.</p>
-          <p>Si no se inscribió, quedará pendiente, sin falta. Si confirmó que asistiría y la jornada ya terminó, figurará como falta injustificada.</p>
+          {faltaGuardada ? <>
+            <p>Se borrará la falta que guardó Talento Humano para {nombreCompleto(fila)}.</p>
+            <p>Volverá al estado de su inscripción: pendiente si no se inscribió, justificada si avisó que no iría, o injustificada si confirmó y la jornada ya terminó.</p>
+          </> : <>
+            <p>{nombreCompleto(fila)} dejará de figurar como asistente y no sumará las horas de esta jornada.</p>
+            <p>Si ya tenía una falta guardada, se recupera con su justificación. Si no, quedará pendiente cuando no se inscribió, o con falta injustificada si confirmó y la jornada ya terminó.</p>
+          </>}
         </ConfirmDialog>
       )}
 

@@ -36,6 +36,12 @@ export type FilaAsistencia = {
   revisado: boolean;
   actualizado_por: string | null;
   actualizado_en: string | null;
+  // Cómo se registró la asistencia; todo null si no tiene. Un QR con la hora corregida pasa
+  // a MANUAL (registrado_por = quien corrigió) y conserva quién lo escaneó y cuándo.
+  metodo: 'QR' | 'MANUAL' | null;
+  registrado_por: string | null;
+  escaneado_por: string | null;
+  escaneado_en: string | null;
 };
 
 export type CambioAsistencia = {
@@ -49,6 +55,7 @@ export type CambioAsistencia = {
   preregistro_antes: boolean | null;
   preregistro_despues: boolean | null;
   observaciones: string | null;
+  accion: 'REVISION' | 'QUITAR_ASISTENCIA' | 'QUITAR_FALTA' | 'REPROGRAMACION';
   editor: Nombre | null;
 };
 
@@ -71,7 +78,22 @@ export const fechaHora = (iso: string) =>
 
 export async function fetchAsistenciaJornada(jornadaId: string) {
   const { data, error } = await supabase.rpc('talento_asistencia_jornada', { p_jornada: jornadaId });
-  return { filas: (data || []) as FilaAsistencia[], error };
+  const filas = (data || []) as FilaAsistencia[];
+  // Quién registró cada asistencia. Si los nombres fallan, la lista se muestra igual.
+  const { nombres } = await fetchNombres(filas.flatMap(f => [f.registrado_por, f.escaneado_por]));
+  return { filas, nombres, error };
+}
+
+// Las líneas de cómo se registró una asistencia, para el panel.
+export function describirRegistro(f: FilaAsistencia, nombres: Record<string, Nombre>): string[] {
+  const quien = (id: string | null) => {
+    const n = id ? nombres[id] : undefined;
+    return n ? nombreCompleto({ nombre: n.first_name, apellido: n.last_name }) : 'persona no registrada';
+  };
+  const lineas: string[] = [];
+  if (f.escaneado_en) lineas.push(`QR escaneado por ${quien(f.escaneado_por)} · ${fechaHora(f.escaneado_en)}`);
+  if (f.metodo === 'MANUAL') lineas.push(`${f.escaneado_en ? 'Hora corregida a mano' : 'Registrada a mano'} por ${quien(f.registrado_por)}`);
+  return lineas;
 }
 
 // Código con el que la base avisa que la falta borraría una asistencia y falta confirmarlo.
@@ -88,14 +110,19 @@ export function guardarRevision(a: {
   });
 }
 
-// Quita una asistencia marcada por error; la persona vuelve al estado de su inscripción.
+// Quita una asistencia marcada por error; la persona vuelve a la falta que ya tenía guardada
+// o, si no había, al estado de su inscripción.
 export const quitarAsistencia = (jornadaId: string, voluntarioId: string) =>
   supabase.rpc('quitar_asistencia', { p_jornada: jornadaId, p_voluntario: voluntarioId });
+
+// Deshace una falta guardada por error; la persona vuelve al estado de su inscripción.
+export const quitarFalta = (jornadaId: string, voluntarioId: string) =>
+  supabase.rpc('quitar_falta', { p_jornada: jornadaId, p_voluntario: voluntarioId });
 
 export async function fetchHistorialAsistencia(jornadaId: string, voluntarioId: string) {
   const { data, error } = await supabase
     .from('revisiones_asistencia_historial')
-    .select('id, created_at, editor_id, estado_antes, estado_despues, hora_antes, hora_despues, preregistro_antes, preregistro_despues, observaciones')
+    .select('id, created_at, editor_id, estado_antes, estado_despues, hora_antes, hora_despues, preregistro_antes, preregistro_despues, observaciones, accion')
     .eq('jornada_id', jornadaId)
     .eq('volunteer_id', voluntarioId)
     .order('created_at', { ascending: false });
@@ -107,6 +134,8 @@ export async function fetchHistorialAsistencia(jornadaId: string, voluntarioId: 
 
 export function describirCambio(c: CambioAsistencia): string {
   const partes: string[] = [];
+  // Quitar una asistencia o una falta y reprogramar traen su propia frase.
+  if (c.accion !== 'REVISION' && c.observaciones) partes.push(c.observaciones);
   if (c.estado_antes !== c.estado_despues) {
     const antes = c.estado_antes ? ESTADO_INFO[c.estado_antes].label : '—';
     partes.push(`Cambió el estado de '${antes}' a '${ESTADO_INFO[c.estado_despues].label}'.`);
@@ -115,7 +144,7 @@ export function describirCambio(c: CambioAsistencia): string {
   if (c.preregistro_antes !== c.preregistro_despues) {
     partes.push(c.preregistro_despues ? 'Marcó el preregistro como confirmado.' : 'Quitó la confirmación del preregistro.');
   }
-  if (c.observaciones) partes.push(`Observación: ${c.observaciones}`);
+  if (c.accion === 'REVISION' && c.observaciones) partes.push(`Observación: ${c.observaciones}`);
   return partes.join(' ') || 'Actualizó la asistencia.';
 }
 
