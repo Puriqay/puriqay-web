@@ -10,6 +10,7 @@
     "deploy": "node scripts/deploy.mjs",
     "preview": "vite preview",
     "capturas": "node scripts/capturas/capturar.mjs",
+    "prueba:talento": "node scripts/pruebas/talento-humano.mjs",
     "publicar": "node scripts/publicar.mjs"
   },
   "dependencies": {
