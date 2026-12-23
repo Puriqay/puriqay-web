@@ -25,3 +25,5 @@ dist-ssr
 
 # Capturas generadas por scripts/capturas/capturar.mjs
 scripts/capturas/salida/
+
+supabase/.temp/

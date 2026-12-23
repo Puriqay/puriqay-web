@@ -343,6 +343,12 @@ export default function Jornadas({ onVerDetalle }: { onVerDetalle: (jornadaId: s
           </p>
         )}
 
+        {actual && form.date !== '' && form.date !== actual.date && (
+          <p role="status" className="px-3.5 py-3 rounded-xl bg-pq-marku-50 text-pq-marku-ink text-[13px] font-semibold">
+            Al cambiar la fecha se borran las faltas guardadas y los avisos de "No asistiré": esas personas tendrán que responder de nuevo. Quienes confirmaron siguen inscritos.
+          </p>
+        )}
+
         <div className="flex flex-wrap gap-5">
           <div className="flex-[1_1_150px] min-w-0">
             {etiqueta('j-fecha', 'Fecha', bloqueado)}

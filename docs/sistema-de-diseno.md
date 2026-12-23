@@ -93,7 +93,7 @@ Título de página y, debajo, una línea de descripción en `pq-ink-muted`.
 
 ### Chips
 - **Línea de acción: un color por línea**, los de `getActionLineColor` en `src/lib/catalogs.ts` (Animalista naranja, Ambiental verde, Social azul, Educativo morado, Salud rojo). Son categóricos a propósito.
-- **Estado de asistencia**: Asistió `pq-teal-50`/`pq-teal-deep`; Faltó `pq-marku-50`/`pq-marku-ink`; Justificó `pq-cream` con borde `pq-cream-dark` y texto `pq-ink-muted`.
+- **Estado de asistencia**: Asistió `pq-teal-50`/`pq-teal-deep`; Faltó `pq-marku-50`/`pq-marku-ink`; Justificado `pq-cream` con borde `pq-cream-dark` y texto `pq-ink-muted`.
 - **Estado de jornada** (admin): Hoy `pq-teal` sólido; Próxima `pq-marku-50`; Pasada neutro.
 - **Activo/Inactivo**: `pq-teal-50` / `pq-error-50`. **Externo**: `pq-marku-50`.
 - Estados de Marketing: se mantienen los actuales (Pendiente gris, En Revisión azul, Observado ámbar, Publicado verde; extensión de plazo morado).
