@@ -87,13 +87,21 @@ export default function JornadaDetalle({ jornadaId, esInterno, veInscritos, veCo
     if (!userId || guardando) return;
     setGuardando(true);
     const payload = { status, justification_type: type, justification_text: text };
-    const { error } = inscripcion
-      ? await supabase.from('inscripciones').update(payload).eq('id', inscripcion.id)
-      : await supabase.from('inscripciones').insert([{ ...payload, jornada_id: jornadaId, volunteer_id: userId }]);
+    const { data, error } = inscripcion
+      ? await supabase.from('inscripciones').update(payload).eq('id', inscripcion.id).select('id')
+      : await supabase.from('inscripciones').insert([{ ...payload, jornada_id: jornadaId, volunteer_id: userId }]).select('id');
     setGuardando(false);
 
     if (error) {
       toast.error('Error al guardar la respuesta: ' + error.message);
+      return;
+    }
+    // 0 filas: su respuesta ya no existe porque reprogramaron la jornada con esta pantalla
+    // abierta (cambiar la fecha borra los "No asistiré").
+    if (!data || data.length === 0) {
+      toast.error('No se guardó tu respuesta porque la jornada cambió. Revisa la fecha y responde de nuevo.');
+      setShowModal(false);
+      loadData();
       return;
     }
     toast.success(status === 'ASISTIRÁ' ? '¡Listo! Te inscribiste a la jornada.' : 'Registramos tu inasistencia.');

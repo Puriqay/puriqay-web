@@ -36,12 +36,14 @@ export type FilaAsistencia = {
   revisado: boolean;
   actualizado_por: string | null;
   actualizado_en: string | null;
-  // Cómo se registró la asistencia; todo null si no tiene. Un QR con la hora corregida pasa
-  // a MANUAL (registrado_por = quien corrigió) y conserva quién lo escaneó y cuándo.
+  // Cómo se registró la asistencia; todo null si no tiene. Corregir la hora no cambia el
+  // método ni quién la registró: solo llena corregido_*.
   metodo: 'QR' | 'MANUAL' | null;
   registrado_por: string | null;
-  escaneado_por: string | null;
-  escaneado_en: string | null;
+  registrado_en: string | null;
+  corregido_por: string | null;
+  corregido_en: string | null;
+  activa: boolean; // is_active de la persona
 };
 
 export type CambioAsistencia = {
@@ -80,19 +82,22 @@ export async function fetchAsistenciaJornada(jornadaId: string) {
   const { data, error } = await supabase.rpc('talento_asistencia_jornada', { p_jornada: jornadaId });
   const filas = (data || []) as FilaAsistencia[];
   // Quién registró cada asistencia. Si los nombres fallan, la lista se muestra igual.
-  const { nombres } = await fetchNombres(filas.flatMap(f => [f.registrado_por, f.escaneado_por]));
+  const { nombres } = await fetchNombres(filas.flatMap(f => [f.registrado_por, f.corregido_por]));
   return { filas, nombres, error };
 }
 
 // Las líneas de cómo se registró una asistencia, para el panel.
 export function describirRegistro(f: FilaAsistencia, nombres: Record<string, Nombre>): string[] {
   const quien = (id: string | null) => {
-    const n = id ? nombres[id] : undefined;
-    return n ? nombreCompleto({ nombre: n.first_name, apellido: n.last_name }) : 'persona no registrada';
+    if (!id) return 'persona no registrada';
+    const n = nombres[id];
+    return n ? nombreCompleto({ nombre: n.first_name, apellido: n.last_name }) : '(no se pudo cargar el nombre)';
   };
   const lineas: string[] = [];
-  if (f.escaneado_en) lineas.push(`QR escaneado por ${quien(f.escaneado_por)} · ${fechaHora(f.escaneado_en)}`);
-  if (f.metodo === 'MANUAL') lineas.push(`${f.escaneado_en ? 'Hora corregida a mano' : 'Registrada a mano'} por ${quien(f.registrado_por)}`);
+  if (f.metodo) {
+    lineas.push(`${f.metodo === 'QR' ? 'QR escaneado' : 'Registrada a mano'} por ${quien(f.registrado_por)}${f.registrado_en ? ` · ${fechaHora(f.registrado_en)}` : ''}`);
+  }
+  if (f.corregido_en) lineas.push(`Hora corregida por ${quien(f.corregido_por)} · ${fechaHora(f.corregido_en)}`);
   return lineas;
 }
 
@@ -115,7 +120,8 @@ export function guardarRevision(a: {
 export const quitarAsistencia = (jornadaId: string, voluntarioId: string) =>
   supabase.rpc('quitar_asistencia', { p_jornada: jornadaId, p_voluntario: voluntarioId });
 
-// Deshace una falta guardada por error; la persona vuelve al estado de su inscripción.
+// Deshace una falta guardada por error; vuelve lo que reemplazó (asistencia u otra falta) o,
+// si no había nada, el estado de su inscripción.
 export const quitarFalta = (jornadaId: string, voluntarioId: string) =>
   supabase.rpc('quitar_falta', { p_jornada: jornadaId, p_voluntario: voluntarioId });
 
@@ -233,6 +239,7 @@ export type ResumenVoluntario = {
   dni: string | null;
   rol: string | null;
   area_voluntario: string | null;
+  activa: boolean;
   jornadas: {
     id: string; name: string; date: string;
     estado: EstadoAsistencia; hora_llegada: string | null;

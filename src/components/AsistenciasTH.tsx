@@ -119,6 +119,8 @@ useEffect(() => {
   const filtradas = useMemo(() => {
     const q = sinTildes(busqueda.trim());
     return filas.filter(f => {
+      // Las cuentas inactivas solo salen si tienen algo en esta jornada o al buscarlas.
+      if (!f.activa && !q && !f.preregistro && f.estado === 'PENDIENTE') return false;
       if (filtroEstado !== 'TODOS' && f.estado !== filtroEstado) return false;
       if (filtroPre === 'SI' && !f.preregistro) return false;
       if (filtroPre === 'NO' && f.preregistro) return false;
@@ -276,6 +278,7 @@ useEffect(() => {
                         ? <><Check size={14} aria-hidden="true" /> {horaCorta(f.hora_llegada)} hrs{f.metodo && ` · ${f.metodo === 'QR' ? 'QR' : 'Manual'}`}</>
                         : <><X size={14} aria-hidden="true" /> No registró</>}
                     </span>
+                    {!f.activa && <span className={`${chip} bg-pq-error-50 text-pq-error`}>Inactiva</span>}
                     <span className={`${chip} ${info.chip}`}>{info.label}</span>
                     {puedeEditar && <Pencil size={16} className="text-pq-teal-dark" aria-hidden="true" />}
                   </button>
@@ -501,7 +504,7 @@ export function PanelEdicion({ jornadaId, fila, nombres, puedeEditar, onGuardado
         >
           {faltaGuardada ? <>
             <p>Se borrará la falta que guardó Talento Humano para {nombreCompleto(fila)}.</p>
-            <p>Volverá al estado de su inscripción: pendiente si no se inscribió, justificada si avisó que no iría, o injustificada si confirmó y la jornada ya terminó.</p>
+            <p>Se recupera lo que había antes: su asistencia, con la misma hora, u otra falta con su justificación. Si no había nada, vuelve al estado de su inscripción: pendiente, justificada si avisó que no iría, o injustificada si confirmó y la jornada ya terminó.</p>
           </> : <>
             <p>{nombreCompleto(fila)} dejará de figurar como asistente y no sumará las horas de esta jornada.</p>
             <p>Si ya tenía una falta guardada, se recupera con su justificación. Si no, quedará pendiente cuando no se inscribió, o con falta injustificada si confirmó y la jornada ya terminó.</p>

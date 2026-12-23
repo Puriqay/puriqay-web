@@ -6,7 +6,7 @@ import {
   TIPOS_INCIDENCIA, SEVERIDADES, type TipoIncidencia, type Severidad,
 } from '../lib/talentoHumano.ts';
 
-type Persona = { id: string; first_name: string | null; last_name: string | null; document_id?: string | null };
+type Persona = { id: string; first_name: string | null; last_name: string | null; document_id?: string | null; is_active: boolean | null };
 
 export default function NuevaIncidenciaModal({ veDatosPersonales, onCerrar, onGuardada }: {
   veDatosPersonales: boolean; onCerrar: () => void; onGuardada: () => void;
@@ -24,10 +24,11 @@ export default function NuevaIncidenciaModal({ veDatosPersonales, onCerrar, onGu
       // Mismo criterio que Voluntarios: el DNI solo lo ve quien puede ver datos personales;
       // el resto elige por nombre desde la vista perfiles_basicos.
       const { data, error } = veDatosPersonales
-        ? await supabase.from('profiles').select('id, first_name, last_name, document_id').order('last_name')
-        : await supabase.from('perfiles_basicos').select('id, first_name, last_name').order('last_name');
+        ? await supabase.from('profiles').select('id, first_name, last_name, document_id, is_active').order('last_name')
+        : await supabase.from('perfiles_basicos').select('id, first_name, last_name, is_active').order('last_name');
       if (error) toast.error('No se pudo cargar la lista de personas: ' + error.message);
-      else setPersonas((data || []) as Persona[]);
+      // Las cuentas inactivas van al final, marcadas.
+      else setPersonas(((data || []) as Persona[]).sort((a, b) => Number(a.is_active === false) - Number(b.is_active === false)));
       setCargando(false);
     })();
   }, [veDatosPersonales]);
@@ -62,7 +63,7 @@ export default function NuevaIncidenciaModal({ veDatosPersonales, onCerrar, onGu
             <option value="">{cargando ? 'Cargando...' : 'Elige a una persona'}</option>
             {personas.map(p => (
               <option key={p.id} value={p.id}>
-                {[p.first_name, p.last_name].filter(Boolean).join(' ') || 'Sin nombre'}{p.document_id ? ` (DNI: ${p.document_id})` : ''}
+                {[p.first_name, p.last_name].filter(Boolean).join(' ') || 'Sin nombre'}{p.document_id ? ` (DNI: ${p.document_id})` : ''}{p.is_active === false ? ' — inactiva' : ''}
               </option>
             ))}
           </select>

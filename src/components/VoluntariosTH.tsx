@@ -46,10 +46,11 @@ export default function VoluntariosTH() {
   useEffect(() => { cargar(); }, [cargar]);
 
   const q = sinTildes(busqueda.trim());
-  const filtrados = lista.filter(v =>
+  // Las cuentas inactivas solo salen si tienen jornadas o al buscarlas.
+  const filtrados = lista.filter(v => (v.activa || v.jornadas.length > 0 || q !== '') && (
     sinTildes(nombreCompleto(v)).includes(q)
     || sinTildes(v.correo ?? '').includes(q)
-    || (v.dni ?? '').includes(q));
+    || (v.dni ?? '').includes(q)));
   const paginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
   const pag = Math.min(pagina, paginas);
   const seleccion = lista.find(v => v.voluntario_id === seleccionId) ?? null;
@@ -113,6 +114,7 @@ export default function VoluntariosTH() {
               }`}>
               <span className="w-10 h-10 shrink-0 rounded-full bg-pq-teal-50 text-pq-teal-deep flex items-center justify-center text-sm font-bold">{iniciales(v)}</span>
               <span className="flex-1 min-w-0 truncate font-semibold text-pq-ink">{nombreCompleto(v)}</span>
+              {!v.activa && <span className="px-2.5 py-0.5 rounded-full bg-pq-error-50 text-xs font-semibold text-pq-error">Inactiva</span>}
               <span className="px-2.5 py-0.5 rounded-full bg-pq-cream text-xs font-semibold text-pq-teal-deep">{resumir(v).pct}</span>
             </button>
           );
