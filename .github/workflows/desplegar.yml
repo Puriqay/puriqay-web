@@ -1,0 +1,56 @@
+# Despliega app.puriqay.org (Cloudflare Pages, proyecto `puriqay-web`) en cada push o
+# merge a `main`, con el mismo script que se usa a mano: `npm run deploy`.
+#
+# Necesita en Settings → Secrets and variables → Actions los secretos
+# CLOUDFLARE_API_TOKEN (permiso Pages: Edit) y CLOUDFLARE_ACCOUNT_ID.
+# La URL y la clave pública de Supabase salen de `.env`, que está en el repo.
+#
+# No aplica migraciones de Supabase: van a mano, antes de fusionar.
+name: Desplegar app.puriqay.org
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un despliegue a la vez y sin cortar el que está en curso.
+concurrency:
+  group: desplegar-produccion
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    # A mano (workflow_dispatch) se puede elegir otra rama: a producción solo va main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+      - name: Construir y desplegar
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npm run deploy
+
+      - name: Comprobar que el sitio sirve este build
+        run: |
+          local=$(grep -o 'assets/index-[^"]*\.js' dist/index.html | head -1)
+          for i in $(seq 10); do
+            servido=$(curl -fsS -m 20 "https://app.puriqay.org/?v=$(date +%s)" | grep -o 'assets/index-[^"]*\.js' | head -1 || true)
+            if [ -n "$local" ] && [ "$servido" = "$local" ]; then echo "Publicado: $local"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::app.puriqay.org sirve '$servido' en vez de '$local'"
+          exit 1
