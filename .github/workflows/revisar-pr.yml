@@ -1,0 +1,34 @@
+# Revisa cada PR hacia `main` antes de fusionarlo: lint, tipos y build.
+# No despliega ni usa secretos; el despliegue está en `desplegar.yml`.
+name: Revisar PR
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Si suben otro cambio al mismo PR, cancela la revisión anterior.
+concurrency:
+  group: revisar-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  lint-y-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # Corre aunque falle el lint, para ver todos los errores de una vez.
+      - name: Tipos y build
+        if: ${{ !cancelled() }}
+        run: npm run build
