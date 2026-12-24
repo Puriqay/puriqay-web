@@ -20,6 +20,7 @@ Because this repo is public, do not write security findings, unpatched weaknesse
 - `npm run preview` — serve the production build locally.
 - `npm run deploy` — build with `.env` (production Supabase, never `.env.local`) and upload `dist/` to the Cloudflare Pages project `puriqay-web` as production (app.puriqay.org). `npm run deploy -- --preview=<rama>` uploads a preview at `<rama>.puriqay-web-9lc.pages.dev` instead (needed to test the PWA on phones: a service worker requires HTTPS); it still talks to the production database.
 - `npm run publicar` — the usual way to ship: on `main` with a clean tree, it fast-forwards to `origin/main` (e.g. a freshly merged PR), reinstalls dependencies if the lockfile changed, runs `tsc -b` and lint, pushes local commits to `origin/main`, runs `npm run deploy` and checks that app.puriqay.org serves the new build (`scripts/publicar.mjs`). It stops on the first problem: wrong branch, uncommitted changes, or `main` and `origin/main` diverged.
+- **Every push or merge to `main` deploys to production by itself**: `.github/workflows/desplegar.yml` runs lint and `npm run deploy` on GitHub Actions, then checks that app.puriqay.org serves the new build. Supabase migrations are not part of it: apply them **before** merging the frontend that needs them. `npm run deploy` and `npm run publicar` still work by hand.
 - There is no test framework configured in this repo (no test runner, no unit tests); the only automated check is `npm run prueba:talento` (see End-to-end check).
 
 ## Environment
